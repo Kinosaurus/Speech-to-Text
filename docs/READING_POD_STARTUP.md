@@ -82,7 +82,7 @@ The pilot uses Nemotron's trained 160 ms streaming profile and 80 ms microphone 
 ## Read a story
 
 1. Select **Mila and the Sky Garden** and your actual **Microphone**. The panel uses **Nemotron · 160 ms**.
-2. **Reading hints** start at **Medium** and can be turned off. Leave **Save recording** off for the first test.
+2. Leave **Reading hints** and **Save recording** off for the first test.
 3. Click **Start experience** and wait for **Listening**. Check **Input in use** identifies the intended microphone.
 4. Read “Mila found a tiny silver seed beside the old gate.”
 5. Check that the transcript updates and `seed_found` fires once. Look at the projected Silver Seed clip and listen for its soundtrack.

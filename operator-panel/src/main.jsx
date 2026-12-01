@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { WallEditor } from './wall-editor.jsx';
 import './styles.css';
 
-const defaults = { passage: 'sample', model: 'nemotron', microphone: 'default', hints: true, strength: 'medium', save: false };
+const defaults = { passage: 'sample', model: 'nemotron', microphone: 'default', hints: false, strength: 'medium', save: false };
 const phases = {
   idle: 'Ready to start',
   starting: 'Connecting',

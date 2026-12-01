@@ -20,7 +20,7 @@ The pilot panel uses **Nemotron · 160 ms** on port `9097`. Setup downloads the
 pinned checkpoint into `model-cache/nemotron-nemo`. For a custom installation,
 use `--nemo-port`, `--nemo-distro`, `--nemo-python`, and `--nemotron-model`.
 
-Reading hints start enabled at Medium. Low includes the current checkpoint,
+Reading hints start off. If enabled, the panel starts at Medium. Low includes the current checkpoint,
 Medium includes up to two more, and High includes up to four more, subject to the
 phrase budget. A cue awaiting its ending stays in the hint window until its
 permission decision resolves. The tracker retains the full story for alignment
