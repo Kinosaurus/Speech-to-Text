@@ -13,6 +13,16 @@ the nearest word and bounded between 12 and 60 words. Missed updates preserve
 this cap. A manifest can explicitly set `alignment.window_words` to use a
 different starting window with wider recovery after repeated misses.
 
+Split mode can also relocate silently when a reader starts farther into the
+book or turns back. It checks for an exact run of at least seven words that
+identifies one place in the book, then waits for more words at that location in
+a fresh update. Repeated passages wait for distinguishing text.
+
+A jump leaves cues passed over silent, including ambience cues. The cue at the
+new location is eligible if the reader actually reads it and it clears its
+effect and confirmation checks. Moving backward keeps the session's fired,
+skipped, and withheld cue history.
+
 ## One-shot effects: conservative default
 
 An alignment reaching a later position no longer automatically grants a

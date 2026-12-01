@@ -333,6 +333,9 @@ class AlignmentMatcher(CheckpointMatcher):
     def _recovering(self):
         return self._expand_window and self._misses >= self.recovery_after
 
+    def _reacquire_position(self):
+        return None
+
     def process(self, transcript: str, segments=None) -> AlignmentUpdate:
         if self.completed:
             return AlignmentUpdate(None, 0, 0, 0, False, True,
@@ -345,6 +348,9 @@ class AlignmentMatcher(CheckpointMatcher):
         if not self._ingest(transcript, segments):
             return AlignmentUpdate(**{**base, "confirmations": self.confirmations}, duplicate=True,
                                    recovering=self._recovering)
+        recovery = self._reacquire_position()
+        if recovery is not None:
+            return recovery
         low = max(0, self.tracked_word_position - self.backtrack_words)
         # Expand only for trackers or manifests that allow wider recovery.
         level = min(self._misses // self.recovery_after, len(self.words).bit_length()) if self._recovering else 0
