@@ -5,7 +5,7 @@ import subprocess
 import sys
 from threading import Lock, Thread
 from time import monotonic, sleep
-from books_to_life.runtime.nemo_defaults import NEMO_MODELS
+from books_to_life.runtime.nemo_defaults import CHUNK_MS, DEFAULT_RECOGNITION_MODEL, NEMO_MODELS
 
 
 def wsl_path(path):
@@ -29,7 +29,7 @@ class RecognitionServer:
         ]:
             candidates = [root / relative, *(parent / relative for parent in root.parents)]
             self.models[backend] = override or next((path for path in candidates if path.is_file()), candidates[0])
-        self.backend = 'parakeet-nemo'
+        self.backend = DEFAULT_RECOGNITION_MODEL
         self.model = self.models[self.backend]
         self.log = root / 'output/operator-server/nemo.log'
         self.lock = Lock()
@@ -77,13 +77,15 @@ class RecognitionServer:
             elif action == 'start' and (result := self.probe())['state'] == 'ready':
                 pass
             else:
+                launch_action = 'restart' if action == 'start' and result.get('profile_mismatch') else action
                 if before_restart:
                     before_restart()
                 python = [self.python] if self.python else ['bash', 'scripts/reading-pod/nemo-python.sh']
                 command = ['wsl.exe', '-d', self.distro, '--cd', wsl_path(self.root), '--exec',
-                           *python, '-m', 'books_to_life.cli.manage_nemo_server', action,
+                           *python, '-m', 'books_to_life.cli.manage_nemo_server', launch_action,
                            '--port', str(self.port), '--model-path', wsl_path(self.model),
-                           '--log-file', wsl_path(self.log), '--backend', self.backend]
+                           '--log-file', wsl_path(self.log), '--backend', self.backend,
+                           '--chunk-ms', str(CHUNK_MS)]
                 completed = subprocess.run(command, capture_output=True, text=True, encoding='utf-8',
                                            errors='replace', timeout=45,
                                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))

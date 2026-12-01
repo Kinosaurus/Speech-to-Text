@@ -4,6 +4,7 @@ CHUNK_MS = 160
 RIGHT_MS = 560
 MIC_PACKET_SAMPLES = 1280
 NEMO_MODELS = ('parakeet-nemo', 'nemotron')
+DEFAULT_RECOGNITION_MODEL = 'nemotron'
 
 
 def microphone_arguments(model):

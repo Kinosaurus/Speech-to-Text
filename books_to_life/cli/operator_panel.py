@@ -24,7 +24,7 @@ from books_to_life.runtime.mapmap_output import detect_output_size
 from books_to_life.runtime.mapmap_story import StoryProject
 from books_to_life.runtime.mapmap_application import MapMapApplication
 from books_to_life.runtime.recognition_server import RecognitionServer
-from books_to_life.runtime.nemo_defaults import microphone_arguments, NEMO_MODELS
+from books_to_life.runtime.nemo_defaults import CHUNK_MS, DEFAULT_RECOGNITION_MODEL, microphone_arguments
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,13 +32,7 @@ DIST = ROOT / 'operator-panel/dist'
 STORIES = ROOT / 'recordings/library/stories'
 SCENES = ROOT / 'scenes'
 MODELS = {
-    'parakeet-nemo': ('Parakeet NeMo', 9097, True),
-    'nemotron': ('Nemotron · 160 ms', 9097, True),
-    'base.en': ('Whisper Base (English)', 9090, True),
-    'tiny.en': ('Whisper Tiny (English)', 9090, True),
-    'medium.en': ('Whisper Medium (English)', 9090, True),
-    'parakeet': ('Parakeet ONNX', 9091, False),
-    'moonshine': ('Moonshine', 9091, False),
+    DEFAULT_RECOGNITION_MODEL: (f'Nemotron · {CHUNK_MS} ms', 9097, True),
 }
 HINT_LEVELS = {'low': (0, 24), 'medium': (2, 64), 'high': (4, 96)}
 FADE_OPTIONS_MS = (0, 250, DEFAULT_FADE_MS, 750, 1000)
@@ -78,7 +72,7 @@ def cue_preview_url(passage, checkpoint):
     return '/cue-preview/' + quote(passage, safe='') + '/' + quote(str(checkpoint), safe='') + '.mp4'
 
 
-def check_nemo(port, backend='parakeet-nemo'):
+def check_nemo(port, backend=DEFAULT_RECOGNITION_MODEL):
     endpoint = f'127.0.0.1:{port}'
     uid = str(uuid4())
     connection = None
@@ -90,6 +84,10 @@ def check_nemo(port, backend='parakeet-nemo'):
         reply = json.loads(connection.recv())
         if (isinstance(reply, dict) and reply.get('uid') == uid
                 and reply.get('message') == 'SERVER_READY' and reply.get('backend') == backend):
+            chunk_ms = reply.get('chunk_ms')
+            if backend == DEFAULT_RECOGNITION_MODEL and chunk_ms != CHUNK_MS:
+                return {'state': 'error', 'profile_mismatch': True,
+                        'detail': f'The pilot requires Nemotron at {CHUNK_MS} ms. Start recognition to load that profile.'}
             detail=f'SERVER_READY from {endpoint}.'
             if isinstance(reply.get('chunk_ms'),int) and isinstance(reply.get('right_ms'),int):
                 detail+=f' Updates every {reply["chunk_ms"]} ms; future context {reply["right_ms"]} ms.'
@@ -185,7 +183,7 @@ class Sessions:
         self.lock = Lock()
         self.process = None
         self.update_thread = None
-        self.recognition = RecognitionServer(ROOT, ports.get('parakeet-nemo', 9097),
+        self.recognition = RecognitionServer(ROOT, ports.get(DEFAULT_RECOGNITION_MODEL, 9097),
                                              self.probe_recognition, **(recognition_options or {}))
         self.state = {'phase': 'idle', 'fired': [], 'message': '', 'settings': None,
                       'transcript': '', 'partial': [], 'scores': {}, 'cue_status': {}, 'match_evidence': {},
@@ -218,11 +216,11 @@ class Sessions:
             if (self.process is not None and self.process.poll() is None
                     and self.state['settings']['model'] == self.recognition.backend):
                 return {'state': 'ready', 'detail': 'NeMo is serving the active reading session.'}
-            return check_nemo(self.ports.get('parakeet-nemo', 9097), self.recognition.backend)
+            return check_nemo(self.recognition.port)
 
     def recognition_action(self, action, backend=None):
-        if backend is not None and backend not in NEMO_MODELS:
-            raise ValueError('Choose Parakeet NeMo or Nemotron.')
+        if backend is not None and backend != DEFAULT_RECOGNITION_MODEL:
+            raise ValueError('The pilot panel uses Nemotron.')
         if action == 'start' and self.process is not None:
             raise ValueError('End the current experience before starting or switching recognition servers.')
         def finish_reading():
@@ -373,7 +371,7 @@ class Sessions:
         return {
             'passages': passages,
             'models': [
-                {'id': key, 'label': name, 'port': self.ports.get(key, port), 'hints': hints, 'managed': key in NEMO_MODELS}
+                {'id': key, 'label': name, 'port': self.ports.get(key, port), 'hints': hints, 'managed': True}
                 for key, (name, port, hints) in MODELS.items()
             ],
             'projection': self.cue is not None,
@@ -387,9 +385,9 @@ class Sessions:
             'microphones': microphones,
         }
 
-    def preflight(self, backend='parakeet-nemo'):
-        if backend not in NEMO_MODELS:
-            raise ValueError('Choose Parakeet NeMo or Nemotron.')
+    def preflight(self, backend=DEFAULT_RECOGNITION_MODEL):
+        if backend != DEFAULT_RECOGNITION_MODEL:
+            raise ValueError('The pilot panel uses Nemotron.')
         # NeMo accepts one session at a time. Keep Start from racing the probe.
         with self.lock:
             if self.process is not None:
@@ -539,10 +537,11 @@ class Sessions:
                 raise ValueError('End the current session before starting another.')
             if self.mapmap_application and self.mapmap_application.snapshot(refresh=False)['state'] == 'starting':
                 raise ValueError('Wait for MapMap to finish opening before starting the experience.')
-            if model in NEMO_MODELS and self.recognition.snapshot(refresh=False)['busy']:
+            recognition = self.recognition.snapshot(refresh=False)
+            if recognition['busy']:
                 raise ValueError('Wait for the recognition server to finish starting or checking readiness.')
-            if model in NEMO_MODELS and self.recognition.backend != model:
-                raise ValueError('Start the selected recognition model under Preflight first.')
+            if recognition['state'] != 'ready':
+                raise ValueError('Start Nemotron under Preflight and wait for Ready.')
             ready = True
             if self.story_project:
                 _, ready = self.prepare_story(passage, check_mapmap_listener(self.cue.port))
@@ -716,7 +715,7 @@ class PanelHandler(SimpleHTTPRequestHandler):
             elif self.path == '/api/mapmap/open':
                 result = self.sessions.open_mapmap()
             elif self.path == '/api/preflight':
-                result = self.sessions.preflight(body.get('model', 'parakeet-nemo'))
+                result = self.sessions.preflight(body.get('model', DEFAULT_RECOGNITION_MODEL))
             elif self.path == '/api/mapmap/assignment':
                 self.sessions.assign_cue(body)
                 result = self.sessions.catalog()
@@ -768,14 +767,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--open-browser', action='store_true')
-    parser.add_argument('--whisper-port', type=int, default=9090)
     parser.add_argument('--nemo-port', type=int, default=9097)
     parser.add_argument('--nemo-distro', default='Ubuntu', help='WSL distribution used by the NeMo server controls.')
     parser.add_argument('--nemo-python',
                         help='Installed Python executable inside the NeMo WSL environment.')
-    parser.add_argument('--nemo-model', type=Path, help='Windows path to the cached NeMo model.')
     parser.add_argument('--nemotron-model', type=Path, help='Windows path to the cached Nemotron checkpoint.')
-    parser.add_argument('--native-port', type=int, default=9091)
     parser.add_argument('--mapmap-bridge', type=Path, help='Path to the handoff play_cue.py.')
     parser.add_argument('--mapmap-project', type=Path, help='Saved MapMap project. Defaults to the bridge’s spoken-cue project.')
     parser.add_argument('--mapmap-template', type=Path, help='Template for initializing a new local MapMap project.')
@@ -794,8 +790,7 @@ def main():
         parser.error('--mapmap-story-dir requires --mapmap-project.')
     if args.mapmap_story_dir and not (args.mapmap_bridge or args.mapmap_launcher):
         parser.error('--mapmap-story-dir requires a MapMap launcher or handoff bridge.')
-    ports = {model: {9090: args.whisper_port, 9091: args.native_port, 9097: args.nemo_port}[port]
-             for model, (_, port, _) in MODELS.items()}
+    ports = {DEFAULT_RECOGNITION_MODEL: args.nemo_port}
     try:
         if args.mapmap_template:
             initialize_mapmap_project(args.mapmap_template.resolve(), args.mapmap_project.resolve())
@@ -810,7 +805,7 @@ def main():
                             assignment_defaults=args.mapmap_default_assignments,
                             mapmap_launcher=args.mapmap_launcher,
                             recognition_options={'distro': args.nemo_distro, 'python': args.nemo_python,
-                                                 'model': args.nemo_model, 'nemotron_model': args.nemotron_model})
+                                                 'nemotron_model': args.nemotron_model})
     except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:
         parser.error(f'Could not load operator panel configuration. {error}')
     with ThreadingHTTPServer(('127.0.0.1', args.port), partial(PanelHandler, sessions=sessions)) as server:

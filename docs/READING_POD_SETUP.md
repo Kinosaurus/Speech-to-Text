@@ -11,7 +11,7 @@ project, the Sky Garden demo, and the source patch for its MapMap renderer.
   and `-MinGWBin` with the directories containing `qmake.exe` and
   `mingw32-make.exe` if your installation uses different paths.
   [Qt for Windows](https://doc.qt.io/qt-6/windows.html)
-- For live Parakeet, install Ubuntu 24.04 in WSL 2 with a working NVIDIA CUDA
+- For live Nemotron, install Ubuntu 24.04 in WSL 2 with a working NVIDIA CUDA
   driver and roughly 20 GB free for the WSL runtime, environment and model.
   Install the following packages inside Ubuntu before running setup.
 
@@ -40,9 +40,8 @@ Setup builds the panel and the MapMap runtime locally. It fetches MapMap at
 `cc29e940385aa85c14a28832b20315dc2378b89d`, applies the [renderer patch](../pod/mapmap/reading-pod.patch),
 and deploys the matching Qt libraries into `output/reading-pod`. When recognition
 is enabled, it installs NeMo into the Ubuntu user's `~/.venvs/books-to-life-nemo`
-and downloads Parakeet into the checkout's `model-cache`. To add Nemotron 160 ms,
-follow the [other-PC checklist](OTHER_PC_ASR_TEST.md) to download its checkpoint
-once and select it in the panel. Both models use the same WSL environment.
+and downloads the pinned Nemotron checkpoint into `model-cache/nemotron-nemo`.
+The pilot panel uses its 160 ms streaming profile.
 
 ## Start and check the pod
 
@@ -56,7 +55,7 @@ once and select it in the panel. Both models use the same WSL environment.
    Use **Preflight → Output layout → Fit output** and the wall editor to align
    the three walls. **Save and apply to all scenes** saves the local layout.
 4. For live reading, click **Start recognition server** and wait for **Ready**.
-   Select *Mila and the Sky Garden*, your microphone and Parakeet NeMo. Click
+   Select *Mila and the Sky Garden* and your microphone. Click
    **Start experience** and wait for **Listening**. Read “Mila found a tiny
    silver seed beside the old gate.” Confirm the Silver Seed video and its
    soundtrack play once. **End experience** returns projection to the grid.

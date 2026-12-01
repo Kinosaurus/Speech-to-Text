@@ -7,7 +7,7 @@ triggers checkpoints for visuals and sound.
 
 The `first-pipeline` branch includes the operator panel, the three-wall MapMap
 project and the Sky Garden demo. Follow the [Windows setup guide](docs/READING_POD_SETUP.md)
-to build the matching MapMap renderer, set up Parakeet and start the panel.
+to build the matching MapMap renderer, set up Nemotron and start the panel.
 
 For the existing development PC, see the [configured startup guide](docs/READING_POD_STARTUP.md).
 The [latency investigation](benchmarks/LATENCY_INVESTIGATION.md) and
@@ -33,7 +33,7 @@ Run commands from this project folder, even when reading a guide inside `docs/`.
 | `books_to_life/cli/run_client.py` | Send microphone or recorded audio to a speech server. |
 | `books_to_life/cli/run_server.py` | Start the Whisper speech server. |
 | `books_to_life/cli/run_native_server.py` | Start Parakeet or Moonshine. |
-| `books_to_life/cli/run_nemo_server.py` | Start the NeMo Parakeet server in Linux/WSL. |
+| `books_to_life/cli/run_nemo_server.py` | Start a NeMo recognition server in Linux/WSL. |
 | `books_to_life/cli/prepare_models.py`, `books_to_life/cli/prepare_nemo_model.py` | Download and check speech models. |
 | `books_to_life/cli/checkpoint_demo.py` | Try story checkpoints without running speech recognition. |
 | `books_to_life/matching/` | Story alignment and checkpoint tracking. |

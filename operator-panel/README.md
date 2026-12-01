@@ -16,32 +16,17 @@ opens this address for you. Under **Preflight**, use **Start recognition server*
 for the installed WSL NeMo environment and **Open MapMap** for the configured
 renderer. For other models, follow the [runtime instructions](../docs/RUNNING.md).
 
-| Model | Default port | Reading hints |
-| --- | --- | --- |
-| Parakeet NeMo | 9097 | Upcoming checkpoint phrases |
-| Nemotron · 160 ms | 9097 (shared with Parakeet) | Upcoming checkpoint phrases |
-| Whisper Base, Tiny, Medium (English) | 9090 | Upcoming checkpoint phrases and passage text |
-| Parakeet ONNX or Moonshine | 9091 | Unavailable |
+The pilot panel uses **Nemotron · 160 ms** on port `9097`. Setup downloads the
+pinned checkpoint into `model-cache/nemotron-nemo`. For a custom installation,
+use `--nemo-port`, `--nemo-distro`, `--nemo-python`, and `--nemotron-model`.
 
-Use `--nemo-port`, `--whisper-port`, or `--native-port` when your recognition server uses a different port. Low hints use the next checkpoint, Medium includes up to two more, and High includes up to four more, subject to the model's hint limits. For Whisper, the levels also increase the passage word budget. NeMo's phrase-boost weight is controlled by `--boost` on the NeMo server.
+Reading hints start enabled at Medium. Low includes the current checkpoint,
+Medium includes up to two more, and High includes up to four more, subject to the
+phrase budget. A cue awaiting its ending stays in the hint window until its
+permission decision resolves. The tracker retains the full story for alignment
+and interruption recovery. You can turn reading hints off in the panel.
 
-Reading hints start enabled at Medium for the default Parakeet NeMo selection. NeMo receives checkpoint phrases, with the current cue and up to two ahead, subject to the phrase budget. The tracker retains the full story text for alignment and interruption recovery. A cue awaiting its ending stays in the hint window until its permission decision resolves. Hints can be switched off for comparison. Whisper also uses its bounded passage prompt.
-
-For a custom NeMo environment, use `--nemo-distro`, `--nemo-python` and
-`--nemo-model`. The default Python lives in the selected WSL user's home directory.
-
-Nemotron is available as **Nemotron · 160 ms** in the model dropdown. Select it,
-then use **Start recognition server** under Preflight. Switching between Nemotron
-and Parakeet loads the selected checkpoint on the shared NeMo port. End the active
-experience before switching. Live transcripts, reading hints, the tracker, sound
-effects and MapMap use the same panel controls for either model.
-
-The installed NeMo WSL environment supports both models. On a fresh PC, run
-`python -m books_to_life.cli.prepare_nemotron_model` from that environment to
-download the pinned checkpoint into `model-cache/nemotron-nemo`. The panel also
-searches parent folders for the cache. Use `--nemotron-model` for a custom path.
-
-Choose the passage and model, configure hints and recording, then select **Start experience**. Wait for **Listening** before reading. The panel marks each checkpoint the matcher fires. **End experience** stops capture and waits for the client to finish. Transcripts are written locally under `output/operator-sessions`. Each session writes a WAV there only when **Save recording** is on.
+Choose the passage and microphone, configure hints and recording, then select **Start experience**. Wait for **Listening** before reading. The panel marks each checkpoint the matcher fires. **End experience** stops capture and waits for the client to finish. Transcripts are written locally under `output/operator-sessions`. Each session writes a WAV there only when **Save recording** is on.
 
 ## Projection and calibration
 

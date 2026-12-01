@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { WallEditor } from './wall-editor.jsx';
 import './styles.css';
 
-const defaults = { passage: 'sample', model: 'parakeet-nemo', microphone: 'default', hints: true, strength: 'medium', save: false };
+const defaults = { passage: 'sample', model: 'nemotron', microphone: 'default', hints: true, strength: 'medium', save: false };
 const phases = {
   idle: 'Ready to start',
   starting: 'Connecting',
@@ -447,12 +447,9 @@ function App() {
   const selection = active ? session.settings || settings : settings;
   const model = catalog?.models.find((item) => item.id === selection.model);
   const serverBusy = Boolean(session.recognition?.busy);
-  const recognitionBackend = model?.managed ? selection.model : 'parakeet-nemo';
-  const recognition = session.recognition && session.recognition.backend !== recognitionBackend
-    ? { ...session.recognition, state: serverBusy ? session.recognition.state : 'unconfigured',
-        detail: serverBusy ? session.recognition.detail : 'Start the selected recognition model.' }
-    : session.recognition;
-  const waitingForNemo = model?.managed && (!recognition || recognition.state !== 'ready' || serverBusy);
+  const recognitionBackend = defaults.model;
+  const recognition = session.recognition;
+  const waitingForNemo = recognition?.state !== 'ready' || serverBusy;
   const passage = catalog?.passages.find((item) => item.id === selection.passage);
   const assignedScenes = new Set(passage?.checkpoints.map((checkpoint) => checkpoint.mapmap_cue));
   const previewScenes = (catalog?.mapmap_cues ?? []).filter(({ id }) => !catalog?.mapmap_story || assignedScenes.has(id));
@@ -583,13 +580,11 @@ function App() {
                 </select>
                 {pending === '/api/mapmap/story' && <small role="status">Loading the story’s projection scenes…</small>}
               </label>
-              <label className="field">
+              <div className="field">
                 <span>Speech model</span>
-                <select value={selection.model} onChange={(event) => change('model', event.target.value)}>
-                  {catalog?.models.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-                </select>
+                {model && <strong>{model.label}</strong>}
                 {model && <small>Local recognition server · port {model.port}</small>}
-              </label>
+              </div>
               <label className="field">
                 <span>Microphone</span>
                 <select value={selection.microphone ?? 'default'} onChange={(event) => change('microphone', event.target.value)}>

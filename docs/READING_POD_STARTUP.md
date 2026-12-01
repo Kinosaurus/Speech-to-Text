@@ -14,7 +14,7 @@ This guide describes the Windows PC configured on 19 November 2026. It covers sp
 | Master project with all scenes and saved wall layout | `Reading Pod MapMap\Sky Garden\Sky Garden - Two Scenes.mmp` inside the handoff |
 | Generated selected-story project | `output\operator-mapmap\live\Reading Pod - Selected Story.mmp` inside the active checkout |
 | NeMo environment inside Ubuntu WSL | `/home/heart/.venvs/books-to-life-nemo` |
-| Shared NeMo model | `C:\Users\heart\Speech-to-Text\model-cache\parakeet-nemo\parakeet-unified-en-0.6b.nemo` |
+| Shared Nemotron model | `C:\Users\heart\Speech-to-Text\model-cache\nemotron-nemo\nemotron-speech-streaming-en-0.6b.nemo` |
 
 The working pod features and media are spread across these folders. On another PC, provision the client, model, compatible MapMap build, project, scene files and cue assignments together. The [iteration report](READING_POD_ITERATION_REPORT.md) records which work is still local.
 
@@ -72,17 +72,17 @@ The Windows audio output determines where sound plays. A recognized OSC listener
 The panel checks NeMo automatically and provides **Start recognition server** and **Restart recognition server** under **Preflight**. A ready server is reused. To start it manually, open PowerShell and run this command. It uses the installed Ubuntu environment and cached model.
 
 ```powershell
-wsl.exe -d Ubuntu --cd /mnt/c/Users/heart/Speech-to-Text/output/reading-pod-first-pipeline --exec env TMPDIR=/tmp TEMP=/tmp TMP=/tmp /home/heart/.venvs/books-to-life-nemo/bin/python -u -m books_to_life.cli.run_nemo_server --model-path /mnt/c/Users/heart/Speech-to-Text/model-cache/parakeet-nemo/parakeet-unified-en-0.6b.nemo --host 127.0.0.1 --port 9097 --chunk-ms 160 --right-ms 560 --boost 1.0
+wsl.exe -d Ubuntu --cd /mnt/c/Users/heart/Speech-to-Text/output/reading-pod-first-pipeline --exec env TMPDIR=/tmp TEMP=/tmp TMP=/tmp /home/heart/.venvs/books-to-life-nemo/bin/python -u -m books_to_life.cli.run_nemo_server --backend nemotron --model-path /mnt/c/Users/heart/Speech-to-Text/model-cache/nemotron-nemo/nemotron-speech-streaming-en-0.6b.nemo --host 127.0.0.1 --port 9097 --chunk-ms 160 --boost 1.0
 ```
 
 Wait for `[READY] ws://127.0.0.1:9097`. Loading the model can take a while. Leave this tab open. For live use, the GPU and CUDA in WSL must be available.
 
-The tested NeMo default uses 160 ms updates, 560 ms future context and 80 ms microphone packets from the panel. Startup includes a silent CUDA warmup; readiness reports the actual buffering. After updating an already running installation, use **Restart recognition server** once to apply the new defaults. Legacy server buffering remains available with `--chunk-ms 560 --right-ms 560`; the legacy client packet was `--audio_chunk 4096`. See the [latency investigation](../benchmarks/LATENCY_INVESTIGATION.md) for measured gains, provisional WER tradeoffs and physical checks.
+The pilot uses Nemotron's trained 160 ms streaming profile and 80 ms microphone packets. Startup includes a silent CUDA warmup. Preflight verifies the model and chunk size before showing **Ready**. After updating a running installation, restart the panel to load the new setup.
 
 ## Read a story
 
-1. Select **Mila and the Sky Garden**, **Parakeet NeMo**, and your actual **Microphone**.
-2. Keep **Reading hints** on at **Medium** for Parakeet NeMo. It receives upcoming checkpoint phrases while the tracker follows the full story. Leave **Save recording** off for the first test.
+1. Select **Mila and the Sky Garden** and your actual **Microphone**. The panel uses **Nemotron · 160 ms**.
+2. **Reading hints** start at **Medium** and can be turned off. Leave **Save recording** off for the first test.
 3. Click **Start experience** and wait for **Listening**. Check **Input in use** identifies the intended microphone.
 4. Read “Mila found a tiny silver seed beside the old gate.”
 5. Check that the transcript updates and `seed_found` fires once. Look at the projected Silver Seed clip and listen for its soundtrack.
