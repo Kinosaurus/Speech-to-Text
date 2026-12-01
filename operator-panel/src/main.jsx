@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { WallEditor } from './wall-editor.jsx';
+import { BookWorkflowDemo } from './book-workflow-demo.jsx';
 import './styles.css';
 
 const defaults = { passage: 'sample', model: 'nemotron', microphone: 'default', hints: false, strength: 'medium', save: false };
@@ -431,6 +432,7 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
 }
 
 function App() {
+  const [view, setView] = useState('session');
   const [catalog, setCatalog] = useState(null);
   const [session, setSession] = useState({ phase: 'idle', fired: [] });
   const [settings, setSettings] = useState(defaults);
@@ -552,17 +554,22 @@ function App() {
             <p className="eyebrow">Operator panel</p>
             <h1>Reading Pod</h1>
           </div>
-          <div className="session-controls">
+          {view === 'session' && <div className="session-controls">
             <span role="status" className={`phase ${connected ? session.phase : 'offline'}`}>
               <span aria-hidden="true" />
               {connected ? phases[session.phase] : connectionError ? 'Disconnected' : 'Connecting to panel'}
             </span>
             <button type="button" className="end" disabled={!connected || !active || busy || session.phase === 'ending'} onClick={() => act('/api/session/end', {}, setSession)}>End experience</button>
             <button type="button" className="start" disabled={!connected || !model || !passage || busy || active || waitingForNemo} onClick={() => act('/api/session/start', settings, setSession)}>Start experience</button>
-          </div>
+          </div>}
         </div>
+        <nav className="panel-nav" aria-label="Panel sections">
+          <button type="button" aria-current={view === 'session' ? 'page' : undefined} onClick={() => setView('session')}>Reading session</button>
+          <button type="button" aria-current={view === 'books' ? 'page' : undefined} onClick={() => setView('books')}>Add a book <span>Demo</span></button>
+        </nav>
       </header>
       <main>
+        {view === 'books' ? <BookWorkflowDemo /> : <>
         {(connectionError || actionError || session.message) && (
           <p role="alert" className="error-message">{connectionError || actionError || session.message}</p>
         )}
@@ -658,6 +665,7 @@ function App() {
               assignmentMessage={assignmentMessage} onAssignCue={assignCue} previewDisabled={active || pending === '/api/session/start'} />
           )}
         </div>
+        </>}
       </main>
     </>
   );
