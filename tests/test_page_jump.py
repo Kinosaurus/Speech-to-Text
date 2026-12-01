@@ -55,6 +55,17 @@ def feed(matcher, text, end, *, start=0):
 
 
 class PageJumpTests(unittest.TestCase):
+    def test_unique_five_word_landmark_can_start_a_silent_jump(self):
+        matcher = TimelyEvidenceMatcher(story())
+        words = LATER_PASSAGE.split()
+        first = feed(matcher, ' '.join(words[:5]), 1)
+        self.assertEqual(first.tracked_word_position, 0)
+        jump = feed(matcher, ' '.join(words[:6]), 2)
+        self.assertEqual(jump.page, 3)
+        self.assertTrue(jump.recovering)
+        self.assertFalse(jump.triggered)
+        self.assertEqual(jump.skipped_checkpoint_ids, ('orchard', 'gate'))
+
     def test_cold_start_picks_up_later_page_and_leaves_passed_effects_silent(self):
         matcher = TimelyEvidenceMatcher(story())
         page_start, _ = matcher.page_ranges[3]
@@ -86,12 +97,27 @@ class PageJumpTests(unittest.TestCase):
             [GATE_CUE, landing], [('gate', 1, GATE_CUE, 'ambience')], stability=1, window_words=32,
         ))
 
-        jump = feed(matcher, landing, 1)
+        first = feed(matcher, 'under bright stars they walked', 1)
+        self.assertFalse(first.triggered)
+        jump = feed(matcher, landing, 2)
         self.assertEqual(jump.page, 2)
         self.assertFalse(jump.triggered)
         self.assertIsNone(jump.effect)
         self.assertEqual(jump.skipped_checkpoint_ids, ('gate',))
         self.assertEqual(matcher.triggered_checkpoint_ids, set())
+
+    def test_adjacent_repeats_do_not_block_or_confirm_a_five_word_landmark(self):
+        matcher = TimelyEvidenceMatcher(story())
+        words = LATER_PASSAGE.split()
+        opening = ' '.join(words[:5])
+        self.assertEqual(feed(matcher, opening, 1).tracked_word_position, 0)
+        repeated = f'{opening} {words[4]} {words[4]}'
+        self.assertEqual(feed(matcher, repeated, 2).tracked_word_position, 0)
+        self.assertEqual(feed(matcher, f'{repeated} {words[5][:2]}', 3).tracked_word_position, 0)
+        jump = feed(matcher, f'{repeated} {words[5]}', 4)
+        self.assertEqual(jump.page, 3)
+        self.assertFalse(jump.triggered)
+        self.assertEqual(jump.skipped_checkpoint_ids, ('orchard', 'gate'))
 
     def test_spoken_landing_cue_can_fire_once(self):
         matcher = TimelyEvidenceMatcher(story(cue_at_landing=True))
@@ -189,6 +215,18 @@ class PageJumpTests(unittest.TestCase):
             self.assertEqual(update.tracked_word_position, 0)
             self.assertFalse(update.triggered)
         self.assertEqual(feed(matcher, LATER_PASSAGE, 3).page, 3)
+
+    def test_one_extra_word_cannot_choose_a_distant_repeated_line(self):
+        text = f'{ORCHARD_CUE} {LATER_PASSAGE} then they rested ' + 'pebble ' * 48
+        text += f'today {LATER_PASSAGE} then they danced'
+        matcher = TimelyEvidenceMatcher(manifest([text], [('orchard', 1, ORCHARD_CUE, 'one_shot')]))
+        words = LATER_PASSAGE.split()
+        for end, count in enumerate((5, 6), 1):
+            update = feed(matcher, 'today ' + ' '.join(words[:count]), end)
+            self.assertTrue(update.ambiguous)
+            self.assertEqual(update.tracked_word_position, 0)
+            self.assertFalse(update.triggered)
+        self.assertFalse(matcher.skipped_checkpoint_ids)
 
     def test_quoted_prompt_does_not_relocate(self):
         matcher = TimelyEvidenceMatcher(story())

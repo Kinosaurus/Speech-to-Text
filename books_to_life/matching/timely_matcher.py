@@ -14,7 +14,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     expand_default_window = False
     _permission_grace_seconds = 2.0
     _permission_grace_updates = 4
-    _landmark_words = 7
+    _landmark_words = 5
     _prompt_words = {'not', 'never', 'dont', "don't", 'say', 'repeat'}
     _negation_words = {'not', 'never', 'dont', "don't"}
 
@@ -86,30 +86,58 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             return True
         return start >= position + self.minimum_words and end > position + self.window_words
 
-    def _reacquire_position(self):
+    def _matching_landmarks(self, heard):
         size = self._landmark_words
         candidates = []
-        for end in self._landmarks.get(tuple(self._buffer[-size:]), ()):
+        for end in self._landmarks.get(tuple(heard[-size:]), ()):
             start = end - size
-            while start and end - start < len(self._buffer) and self._buffer[start - end - 1] == self.words[start - 1]:
+            while start and end - start < len(heard) and heard[start - end - 1] == self.words[start - 1]:
                 start -= 1
             if len(set(self.words[start:end])) >= 5:
                 candidates.append((start, end))
         longest = max((end - start for start, end in candidates), default=0)
-        best = [(start, end) for start, end in candidates if end - start == longest]
+        # One extra matching word can come from an ASR split or rewrite at
+        # the start of a repeated line. Wait for stronger separation.
+        return [(start, end) for start, end in candidates if end - start >= longest - 1]
+
+    def _unfinished_landmark(self, heard, previous):
+        if previous is None or len(heard) <= self._landmark_words:
+            return False
+        _, end, observed_at, observed_on = previous
+        if (end == len(self.words) or self._audio_time - observed_at > 12
+                or self._fresh_updates - observed_on > 12):
+            return False
+        fragment, expected = heard[-1], self.words[end]
+        return (len(fragment) < len(expected) and expected.startswith(fragment)
+                and heard[-self._landmark_words - 1:-1] == self.words[end - self._landmark_words:end])
+
+    def _reacquire_position(self):
+        heard = self._buffer
+        best = self._matching_landmarks(heard)
+        if not best:
+            # Ignore adjacent decoder repeats for position lookup. They cannot
+            # extend a match, and effect permission still sees the raw words.
+            heard = [word for i, word in enumerate(heard) if not i or word != heard[i - 1]]
+            best = self._matching_landmarks(heard)
         previous, self._jump_candidate = self._jump_candidate, None
-        if not any(self._is_page_jump(start, end) for start, end in best):
+        unfinished = not best and self._unfinished_landmark(heard, previous)
+        if not unfinished and not any(self._is_page_jump(start, end) for start, end in best):
             return None
 
         self._jump_handled = True
         waiting = AlignmentUpdate(None, 0, 0, 0, False, self.completed,
                                   tracked_word_position=self.tracked_word_position, ambiguous=len(best) > 1)
+        if unfinished:
+            # Hold the exact landmark across a partial ASR word. Only the
+            # complete matching word in later audio can confirm the move.
+            self._jump_candidate = previous
+            return waiting
         if len(best) > 1:
             self._reject_candidate(True)
             return waiting
         start, end = best[0]
-        offset = len(self._buffer) - (end - start)
-        prefix = self._buffer[max(0, offset - 3):offset]
+        offset = len(heard) - (end - start)
+        prefix = heard[max(0, offset - 3):offset]
         if self._prompt_words.intersection(prefix) and prefix != self.words[max(0, start-len(prefix)):start]:
             return waiting
         self._jump_candidate = (start, end, self._audio_time, self._fresh_updates)
@@ -126,9 +154,13 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             # Remember a longer revision as already seen. Repeating it with
             # a newer timestamp cannot make it a second observation.
             return waiting
-        return self._commit_page_jump(start, end, prior_end)
+        if end - start == prior_end - prior_start == self._landmark_words:
+            # Two sliding minimum-length matches do not establish that the
+            # recognizer retained the first landmark while extending it.
+            return waiting
+        return self._commit_page_jump(start, end, prior_end, raw_landmark=heard is self._buffer)
 
-    def _commit_page_jump(self, start, end, prior_end):
+    def _commit_page_jump(self, start, end, prior_end, *, raw_landmark):
         self._jump_candidate = None
         self._landing_cue = None
         scene = self._scene(end)
@@ -153,7 +185,9 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             permission = self._effect_permissions[str(candidate['id'])]
             required = candidate.get('stability', self.default_stability)
             recent = end - cue_end < 4 or 0 <= prior_end - cue_end < 4
-            cue_buffer = self._buffer[:len(self._buffer) - (end - cue_end)]
+            cue_buffer = self._buffer
+            if raw_landmark:
+                cue_buffer = cue_buffer[:len(cue_buffer) - (end - cue_end)]
             # Position alone cannot catch up even an ambience cue after a jump.
             heard_cue = start <= cue_start and recent and permission.supports_anchor(
                 cue_buffer, word_evidence=evidence)[0]
