@@ -192,9 +192,12 @@ For a blocked one-shot:
 - The ID enters `suppressed_checkpoint_ids`, not `triggered_checkpoint_ids`.
 - The client prints `[SUPPRESSED]`, not `[TRIGGER]`.
 
-A finalized suppressed effect is not replayed when later speech catches up.
-A corrected rereading after the tracker has passed it currently requires a new
-session to re-arm that checkpoint. `completed` means story progress is finished
+A suppressed cue can fire automatically when the reader rereads it on their own. The tracker
+uses newly recognized words after suppression and requires support for the cue's
+content words and endpoint. An exact reread can fire in one update. A tolerant
+match still needs the usual confirmation count. The retry stays available until
+the cue fires or reading reaches another checkpoint. `completed` means story
+progress is finished
 and no effect remains pending; it does not mean every effect was emitted.
 `current_checkpoint` describes remaining reading progress and can be `None`
 while the final effect is pending.

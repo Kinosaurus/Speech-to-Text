@@ -55,6 +55,7 @@ class TranscriptEvidence:
             'text': text,
             'partial': list({**self.confirmed, **current}.values()),
             'checkpoint': match.checkpoint_id,
+            'triggered': match.triggered,
             'score': round(match.score, 1) if match.score > 0 else None,
             'evidence': evidence,
             'skipped': getattr(match, 'skipped_checkpoint_ids', ()),

@@ -592,7 +592,8 @@ class Sessions:
                         checkpoint = update['checkpoint']
                         terminal = (checkpoint in self.state['fired'] or
                                     self.state['cue_status'].get(checkpoint) in ('Skipped', 'Cue withheld'))
-                        if checkpoint is not None and update['score'] is not None and not terminal:
+                        if (checkpoint is not None and update['score'] is not None
+                                and (not terminal or update.get('triggered'))):
                             self.state['scores'][checkpoint] = update['score']
                             if update.get('evidence'):
                                 self.state['match_evidence'][checkpoint] = update['evidence']
@@ -615,6 +616,7 @@ class Sessions:
                     trigger = TRIGGER.match(line)
                     if trigger and trigger[1] not in self.state['fired']:
                         self.state['fired'].append(trigger[1])
+                        self.state['cue_status'].pop(trigger[1], None)
                         if trigger[1] in mapmap_cues:
                             try:
                                 next_cue = self.next_projection_video(passage, mapmap_cues, after=trigger[1])

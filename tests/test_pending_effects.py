@@ -106,6 +106,68 @@ class PendingEffectTests(unittest.TestCase):
         self.assertTrue(update.effect_suppressed)
         self.assertFalse(step(matcher,PREFIX+' puppy puppies',4,completed=True).triggered)
 
+    def test_retry_requires_a_fresh_reread_and_fires_once_at_story_end(self):
+        cfg = config()
+        cfg['checkpoints'][1]['stability'] = 2
+        matcher = TimelyEvidenceMatcher(cfg)
+        withheld = PREFIX + ' puppy'
+        full_cue = matcher.checkpoints[1]['checkpoint_text']
+        step(matcher, INTRO, 1)
+        step(matcher, PREFIX, 2)
+        step(matcher, withheld, 3)
+        self.assertTrue(step(matcher, withheld, 3, completed=True).effect_suppressed)
+        position = matcher.tracked_word_position
+
+        self.assertFalse(step(matcher, withheld, 3, completed=True).triggered)
+        self.assertFalse(step(matcher, PREFIX + ' puppies', 3).triggered)
+        self.assertFalse(step(matcher, withheld + ' puppies', 5).triggered)
+        self.assertFalse(step(matcher, withheld + ' we looked for the puppies', 5.5).triggered)
+        self.assertFalse(step(matcher, withheld + ' please repeat ' + full_cue, 6).triggered)
+        update = step(matcher, withheld + ' ' + full_cue, 7)
+        self.assertTrue(update.triggered)
+        self.assertEqual(update.effect, {'effect_id': '2'})
+        self.assertEqual(update.tracked_word_position, position)
+        self.assertEqual(matcher.triggered_checkpoint_ids, {'1', '2'})
+        self.assertFalse(matcher.suppressed_checkpoint_ids)
+        self.assertFalse(step(matcher, withheld + ' ' + full_cue, 8).triggered)
+
+    def test_retry_honors_stability_on_a_new_segment(self):
+        cfg = config()
+        cfg['checkpoints'][1]['stability'] = 2
+        matcher = TimelyEvidenceMatcher(cfg)
+        withheld = PREFIX + ' puppy'
+        near_cue = 'we looked for the small puppie'
+        step(matcher, INTRO, 1)
+        step(matcher, PREFIX, 2)
+        step(matcher, withheld, 3)
+        self.assertTrue(step(matcher, withheld, 3, completed=True).effect_suppressed)
+
+        def reread(end, completed=False):
+            return matcher.process(near_cue, [dict(start=4, end=end, text=near_cue, completed=completed)])
+
+        self.assertFalse(reread(5).triggered)
+        self.assertFalse(reread(6).triggered)
+        self.assertTrue(reread(6, completed=True).triggered)
+
+    def test_retry_rebases_on_a_cumulative_rewrite_and_waits_for_added_words(self):
+        matcher = self.pending()
+        self.assertTrue(step(matcher, PREFIX + ' puppy', 3, completed=True).effect_suppressed)
+        revised = PREFIX + ' puppies'
+        self.assertFalse(step(matcher, revised, 4).triggered)
+        self.assertFalse(step(matcher, revised, 5).triggered)
+        self.assertTrue(step(matcher, revised + ' ' + matcher.checkpoints[1]['checkpoint_text'], 6).triggered)
+
+    def test_retry_clears_when_the_next_checkpoint_fires(self):
+        matcher = self.pending(later=True)
+        withheld = PREFIX + ' puppy'
+        step(matcher, withheld, 3, completed=True)
+        text = withheld + ' and the bright birds flew above the tall trees'
+        update = step(matcher, text, 4)
+        self.assertEqual(update.checkpoint_id, '3')
+        self.assertTrue(update.triggered)
+        self.assertIn('2', matcher.suppressed_checkpoint_ids)
+        self.assertFalse(step(matcher, text + ' ' + matcher.checkpoints[1]['checkpoint_text'], 5).triggered)
+
     def test_later_effect_is_not_stalled_or_replaced_by_pending_effect(self):
         matcher=self.pending(later=True)
         later=PREFIX+' puppy and the bright birds flew above the tall trees'
@@ -134,10 +196,14 @@ class PendingEffectTests(unittest.TestCase):
         cp=cfg['checkpoints'][1];cp['required_words']=['small']
         matcher=TimelyEvidenceMatcher(cfg)
         step(matcher,INTRO,1)
-        update=step(matcher,INTRO+' then we looked for the garden',2)
+        missing = 'we looked for the garden'
+        withheld = INTRO + ' then ' + missing
+        update=step(matcher,withheld,2)
         self.assertFalse(update.triggered)
         self.assertIsNone(update.effect_pending_checkpoint_id)
         self.assertTrue(update.effect_suppressed)
+        self.assertFalse(step(matcher, withheld + ' ' + missing, 3).triggered)
+        self.assertTrue(step(matcher, withheld + ' ' + missing + ' ' + cp['checkpoint_text'], 4).triggered)
 
     def test_cold_unacquired_match_does_not_receive_pending_grace(self):
         cfg = config()

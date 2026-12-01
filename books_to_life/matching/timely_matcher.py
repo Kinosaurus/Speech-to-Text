@@ -1,8 +1,8 @@
 """Bounded next-anchor recovery without lowering global match requirements."""
 from books_to_life.matching.alignment_matcher import AlignmentSpan, align_words
 from books_to_life.matching.boundary_matcher import BoundaryEvidenceMatcher
-from books_to_life.matching.checkpoint_matcher import fuzz
-from books_to_life.matching.effect_permission import EffectPermission, similar
+from books_to_life.matching.checkpoint_matcher import fuzz, normalize_text
+from books_to_life.matching.effect_permission import ARTICLES, EffectPermission, similar
 from books_to_life.matching.phonetic_endpoint import pronunciations
 from dataclasses import replace
 
@@ -24,6 +24,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         self._pending_effect = None
         self._cue_prefix = None
         self._aside_prefix = None
+        self._retry = None
         super().__init__(*args, **kwargs)
         self._effect_permissions = {
             str(cp['id']): EffectPermission(cp, self.default_min_coverage, self.words[max(0, start-3):start])
@@ -44,7 +45,87 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         # Reading progress can advance before an unfinished cue's permission resolves.
         return self.current_index - 1 if self._pending_effect is not None else self.current_index
 
+    def _start_retry(self, update, segments, time):
+        prefixes = {float(segment['start']): normalize_text(segment['text']).split()
+                    for segment in segments if float(segment['end']) == time}
+        self._retry = dict(update=update, time=time, prefixes=prefixes, confirmations=0,
+                           evidence=(time, [], False))
+
     def process(self, transcript, segments=None):
+        previous_index = self.current_index
+        update = self._process_progress(transcript, segments)
+        if self.current_index != previous_index:
+            self._retry = None
+        if segments and (update.effect_suppressed or self._retry):
+            end = max(float(segment['end']) for segment in segments)
+            if update.effect_suppressed:
+                self._start_retry(update, segments, end)
+            else:
+                return self._process_retry(update, segments, end)
+        return update
+
+    def _process_retry(self, update, segments, end):
+        retry = self._retry
+        prior_end, prior_words, prior_completed = retry['evidence']
+        if end <= retry['time'] or end < prior_end:
+            return update
+        heard = []
+        completed = False
+        for segment in sorted(segments, key=lambda item: float(item['start'])):
+            if float(segment['end']) <= retry['time']:
+                continue
+            start = float(segment['start'])
+            words = normalize_text(segment['text']).split()
+            if start in retry['prefixes']:
+                # Cumulative ASR can revise earlier speech. Only count additions
+                # to a prefix that still matches the transcript at suppression.
+                prefix = retry['prefixes'][start]
+                if words[:len(prefix)] != prefix:
+                    # A rewrite invalidates the boundary. Use this snapshot as
+                    # the new baseline and wait for a subsequent append.
+                    self._start_retry(retry['update'], segments, end)
+                    return update
+                words = words[len(prefix):]
+            elif start < retry['time']:
+                continue
+            if words:
+                heard.extend(words)
+                completed = bool(segment.get('completed', False))
+        heard = heard[-self.transcript_words:]
+        if heard == prior_words and completed == prior_completed:
+            return update
+        retry['evidence'] = (end, heard, completed)
+        saved = retry['update']
+        permission = self._effect_permissions[saved.checkpoint_id]
+        evidence = []
+        allowed, _ = permission.permits(heard, allow_word_boundaries=True,
+                                         allow_phonetic_endpoint=True, allow_article_omissions=True,
+                                         word_evidence=evidence)
+        if not allowed or any(word.kind == 'omitted' and word.expected not in ARTICLES for word in evidence):
+            retry['confirmations'] = 0
+            return update
+        if end - prior_end > 12:
+            retry['confirmations'] = 0
+        if end > prior_end and len(evidence) == len(permission.anchor) and all(
+                word.kind == 'exact' for word in evidence):
+            # Native ASR may send a short, exact reread in one update.
+            retry['confirmations'] = saved.confirmations_required
+        elif end > prior_end or (completed and not prior_completed and heard == prior_words):
+            retry['confirmations'] += 1
+        if retry['confirmations'] < saved.confirmations_required:
+            return update
+        self._retry = None
+        self.suppressed_checkpoint_ids.discard(saved.checkpoint_id)
+        self.triggered_checkpoint_ids.add(saved.checkpoint_id)
+        return replace(saved, triggered=True, effect=self.checkpoints[self.current_index - 1]['effect'],
+                       effect_suppressed=False, effect_suppression_reason=None,
+                       confirmations=retry['confirmations'],
+                       cue_word_evidence=tuple(evidence) if self.explain_matches else (),
+                       word_evidence=(), partial_words=(), additional_suppressed_checkpoint_ids=(),
+                       skipped_checkpoint_ids=(), tracked_word_position=self.tracked_word_position,
+                       completed=self.completed)
+
+    def _process_progress(self, transcript, segments):
         self._resumed_cue = False
         self._aside_completed = False
         previous_index = self.current_index
