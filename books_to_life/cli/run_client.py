@@ -299,6 +299,10 @@ if __name__ == '__main__':
                 if hints is not None:
                     print(f"[BOOK_CONTEXT] Updated hotwords: {hints.hotwords or '(none)'}")
                     client.client.queue_book_context(hints)
+            if getattr(update, 'skipped_checkpoint_ids', ()):
+                print(f"[SKIPPED] {', '.join(update.skipped_checkpoint_ids)}")
+            for ident in getattr(update, 'additional_suppressed_checkpoint_ids', ()):
+                print(f"[SUPPRESSED] {ident}: pending permission closed after reading moved on")
             if update.checkpoint_id is None:
                 return
             print(
@@ -310,10 +314,6 @@ if __name__ == '__main__':
                 print(f"[ALIGN] page={update.page}, words={update.alignment_start}:{update.alignment_end}, "
                       f"confirmed_position={update.tracked_word_position}, recovery={update.recovering}, "
                       f"ambiguous={update.ambiguous}, duplicate={update.duplicate}")
-                if update.skipped_checkpoint_ids:
-                    print(f"[SKIPPED] {', '.join(update.skipped_checkpoint_ids)}")
-            for ident in getattr(update, 'additional_suppressed_checkpoint_ids', ()):
-                print(f"[SUPPRESSED] {ident}: pending permission closed before a later checkpoint")
             if getattr(update, 'effect_pending_checkpoint_id', None):
                 print(f"[PENDING] {update.effect_pending_checkpoint_id}: waiting for a complete endpoint")
             if getattr(update, 'effect_suppressed', False):

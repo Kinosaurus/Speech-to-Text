@@ -8,10 +8,21 @@ The original `alignment`, `evidence`, and `fuzzy` modes remain comparison
 baselines. They do not implement this new effect-permission layer. Use explicit
 `--matching_mode split` for the guarded pilot.
 
-The default forward search is 5% of the loaded book's word count, rounded to
+The default forward search is 6% of the loaded book's word count, rounded to
 the nearest word and bounded between 12 and 60 words. Missed updates preserve
 this cap. A manifest can explicitly set `alignment.window_words` to use a
 different starting window with wider recovery after repeated misses.
+
+Split mode can relocate when the reader begins farther into the book or turns
+back. It looks for an exact run of at least five distinct words and waits for a
+fresh update that extends the same match. If two places in the book remain
+plausible, the tracker waits for more text. Adjacent recognition repeats can be
+ignored when locating the reader.
+
+Checkpoints passed during a jump stay silent. The checkpoint at the new position
+can fire if the reader actually reads its phrase and meets the confirmation
+requirements. Rewinding preserves the session's fired, skipped, and withheld
+checkpoint history.
 
 ## One-shot effects: conservative default
 
@@ -69,7 +80,7 @@ token. The grouped characters must match exactly. Other words use the ordinary
 fuzzy spelling thresholds, including the stricter threshold for required words.
 
 For example, `note book` and `notebook` can match in either direction, even if
-another word in the cue needs fuzzy spelling. The last supporting ASR token
+another word in the checkpoint needs fuzzy spelling. The last supporting ASR token
 must remain within the latest four tokens. Prompt checks still apply, including
 preserving explicit negation in the book. The transcript stays as received.
 
@@ -85,9 +96,9 @@ The normal confirmation rules still apply.
 For the next checkpoint after confirmed reading progress, the tracker can join
 the CMU pronunciations of two adjacent transcript words and compare them with
 one nonessential book word. For example, `pay seance` can support `patience`.
-The pair earns 0.75 word credit. At least four other distinct cue words must
+The pair earns 0.75 word credit. At least four other distinct checkpoint words must
 match exactly, and any remaining words must pass the usual spelling checks.
-The full grouped cue must pass the configured score and confirmation rules.
+The full grouped checkpoint must pass the configured score and confirmation rules.
 
 ## Contextual phonetic endpoints
 
@@ -96,6 +107,17 @@ compare endpoint pronunciations from the [CMU dictionary](https://github.com/cmu
 using the pinned `cmudict` client dependency. This applies to known English
 words across books, with no per-word or per-checkpoint alias declarations.
 The original passage, checkpoint text and recognized transcript stay unchanged.
+
+The checkpoint matcher also compares selected Singapore English pronunciations
+against the standard CMU dictionary. It can compare initial TH with T or D
+(`three` → `tree`, `then` → `den`), reduced final consonant clusters
+(`ask` → `ass`), and loss of R after a vowel (`sort` → `sought`).
+This route applies only within the next acquired checkpoint. A single speech
+recognition segment must end with the whole checkpoint and contain at least four
+distinct exact words other than articles. One differing word may receive
+partial credit. Authored required words, nearby prompts, repeated checkpoints, and
+wording that matches another part of the book limit when the rule can apply.
+Normal score and confirmation requirements still apply.
 
 This fallback requires the entire exact contiguous anchor prefix: at least
 four words, including at least four distinct words. The endpoint must remain
@@ -182,7 +204,7 @@ prints `[PENDING]`. A pending ID belongs to neither emitted nor suppressed histo
 `additional_suppressed_checkpoint_ids` reports an older pending decision closed
 alongside a new checkpoint event; the client and benchmark record both decisions.
 
-## Final suppression is visible, and progress continues
+## Withheld checkpoints and rereading
 
 For a blocked one-shot:
 
@@ -192,12 +214,17 @@ For a blocked one-shot:
 - The ID enters `suppressed_checkpoint_ids`, not `triggered_checkpoint_ids`.
 - The client prints `[SUPPRESSED]`, not `[TRIGGER]`.
 
-A finalized suppressed effect is not replayed when later speech catches up.
-A corrected rereading after the tracker has passed it currently requires a new
-session to re-arm that checkpoint. `completed` means story progress is finished
-and no effect remains pending; it does not mean every effect was emitted.
-`current_checkpoint` describes remaining reading progress and can be `None`
-while the final effect is pending.
+The panel shows **Checkpoint withheld** while reading continues. A fresh reread
+can still fire that checkpoint once. The tracker uses words recognized after the
+withholding decision and checks the phrase's content words, ending, and required
+words. An exact reread can fire from one fresh update. A tolerant match needs the
+usual confirmation count. The retry clears when the effect fires or the reader
+reaches another checkpoint. It can also clear when a page jump leaves the
+withheld checkpoint's page.
+
+`completed` indicates that reading progress reached the end and no effect is
+pending. A withheld final checkpoint can still fire on a fresh reread in the
+same session. `current_checkpoint` can be `None` while the final effect is pending.
 
 ## Bounded endpoint ranking
 

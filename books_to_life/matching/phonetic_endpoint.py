@@ -11,6 +11,10 @@ DEVOICED_STOP_SIBILANT = {
     ('D', 'Z'): ('T', 'S'),
     ('G', 'Z'): ('K', 'S'),
 }
+INITIAL_TH_STOPS = {'TH': 'T', 'DH': 'D'}
+REDUCIBLE_FINAL_CLUSTERS = frozenset({
+    ('S', 'T'), ('S', 'K'), ('N', 'T'), ('N', 'D'), ('L', 'T'), ('L', 'D'),
+})
 
 
 @lru_cache(maxsize=1)
@@ -22,6 +26,26 @@ def _dictionary():
 def pronunciations(word):
     return tuple(tuple(phone.rstrip('012') for phone in phones)
                  for phones in _dictionary().get(word, ()))
+
+
+@lru_cache(maxsize=8192)
+def singapore_pronunciation_match(reference, heard):
+    """Compare a book word to one Singapore English variant in the ASR text."""
+    if reference == heard or reference.endswith("n't") or reference in {'cannot', 'cant'}:
+        return False
+    heard_phones = set(pronunciations(heard))
+    for phones in pronunciations(reference):
+        if phones[0] in INITIAL_TH_STOPS and (INITIAL_TH_STOPS[phones[0]], *phones[1:]) in heard_phones:
+            return True
+        if phones[-2:] in REDUCIBLE_FINAL_CLUSTERS and phones[:-1] in heard_phones:
+            return True
+        # Preserve R before a vowel, including at the start of the next syllable.
+        for i, phone in enumerate(phones[1:], 1):
+            if (phone == 'R' and phones[i - 1] in VOWELS
+                    and (i + 1 == len(phones) or phones[i + 1] not in VOWELS)
+                    and phones[:i] + phones[i + 1:] in heard_phones):
+                return True
+    return False
 
 
 def _distance(left, right, vowel_cost=1.0):

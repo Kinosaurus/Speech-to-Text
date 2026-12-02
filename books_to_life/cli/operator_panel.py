@@ -135,7 +135,7 @@ foreach ($listener in $listeners) {{
         return unavailable
     reply = result.stdout.strip()
     if match := re.fullmatch(r'mapmap:(\d+)', reply):
-        return {'state': 'ready', 'detail': f'MapMap owns {endpoint}. Use the test cue to check playback.',
+        return {'state': 'ready', 'detail': f'MapMap owns {endpoint}. Use the test scene to check playback.',
                 'pid': int(match[1])}
     match reply:
         case 'missing':
@@ -180,7 +180,7 @@ class Sessions:
                                                            for value in checkpoints.values())
                 for checkpoints in assignments.values()
             ):
-                raise ValueError('MapMap assignments must map passages and checkpoints to cue IDs or null.')
+                raise ValueError('MapMap assignments must map passages and checkpoints to scene IDs or null.')
             self.assignments = assignments
         self.lock = RLock()
         self.process = None
@@ -288,7 +288,7 @@ class Sessions:
 
     def assign_cue(self, body):
         if not isinstance(body, dict) or 'cue' not in body:
-            raise ValueError('Choose a passage, checkpoint and MapMap cue.')
+            raise ValueError('Choose a passage, checkpoint and MapMap scene.')
         passage, checkpoint, cue_id = (body.get(key) for key in ('passage', 'checkpoint', 'cue'))
         if not isinstance(passage, str) or passage not in self.passages or not isinstance(checkpoint, str):
             raise ValueError('Choose a listed passage and checkpoint.')
@@ -296,11 +296,11 @@ class Sessions:
             raise ValueError('Choose a checkpoint in the selected passage.')
         with self.lock:
             if self.process is not None:
-                raise ValueError('End the active experience before editing cue assignments.')
+                raise ValueError('End the active experience before editing scene assignments.')
             if not self.cue or self.assignment_file is None:
-                raise ValueError('The MapMap bridge is not configured for cue assignments.')
+                raise ValueError('The MapMap bridge is not configured for scene assignments.')
             if cue_id is not None and (not isinstance(cue_id, str) or cue_id not in self.cue.cues):
-                raise ValueError('Choose a cue from the MapMap project.')
+                raise ValueError('Choose a scene from the MapMap project.')
             assignments = {**self.assignments, passage: {**self.assignments.get(passage, {}), checkpoint: cue_id}}
             self.save_mapmap_settings(assignments, self.fade_ms)
             self.assignments = assignments
@@ -409,7 +409,7 @@ class Sessions:
             if not self.cue:
                 raise ValueError('The MapMap bridge is not configured.')
             if action == 'test' and not self.cue.silver_seed:
-                raise ValueError('The Silver Seed cue is unavailable in this MapMap project.')
+                raise ValueError('The Silver Seed scene is unavailable in this MapMap project.')
             selected = None
             if action == 'preview':
                 ident = body.get('cue') if isinstance(body, dict) else None
@@ -430,7 +430,7 @@ class Sessions:
             self.cue.reset()
             if action == 'test':
                 self.cue.play(self.cue.cues[self.cue.silver_seed])
-                return {'message': 'Silver Seed cue sent. Check the video and soundtrack at the pod.'}
+                return {'message': 'Silver Seed scene sent. Check the video and soundtrack at the pod.'}
             return {'message': 'Reset sent. Check that MapMap returns to the calibration grid.'}
 
     def apply_layout(self, body):
@@ -604,15 +604,16 @@ class Sessions:
                             self.state['reading_checkpoint'] = update['reading_checkpoint']
                         checkpoint = update['checkpoint']
                         terminal = (checkpoint in self.state['fired'] or
-                                    self.state['cue_status'].get(checkpoint) in ('Skipped', 'Cue withheld'))
-                        if checkpoint is not None and update['score'] is not None and not terminal:
+                                    self.state['cue_status'].get(checkpoint) in ('Skipped', 'Checkpoint withheld'))
+                        if (checkpoint is not None and update['score'] is not None
+                                and (not terminal or update.get('triggered'))):
                             self.state['scores'][checkpoint] = update['score']
                             if update.get('evidence'):
                                 self.state['match_evidence'][checkpoint] = update['evidence']
                         for ident in update.get('skipped', ()):
                             self.state['cue_status'][ident] = 'Skipped'
                         for ident in update.get('suppressed', ()):
-                            self.state['cue_status'][ident] = 'Cue withheld'
+                            self.state['cue_status'][ident] = 'Checkpoint withheld'
                         if update.get('pending'):
                             self.state['cue_status'][update['pending']] = 'Checking ending'
                     continue
@@ -628,12 +629,13 @@ class Sessions:
                     trigger = TRIGGER.match(line)
                     if trigger and trigger[1] not in self.state['fired']:
                         self.state['fired'].append(trigger[1])
+                        self.state['cue_status'].pop(trigger[1], None)
                         if trigger[1] in mapmap_cues:
                             try:
                                 next_cue = self.next_projection_video(passage, mapmap_cues, after=trigger[1])
                                 self.cue.play(mapmap_cues[trigger[1]], self.fade_ms, next_cue=next_cue)
                             except OSError as error:
-                                self.state['message'] = f'MapMap cue failed. {error}'
+                                self.state['message'] = f'MapMap scene failed. {error}'
         code = process.wait()
         process.stdin.close()
         with self.lock:

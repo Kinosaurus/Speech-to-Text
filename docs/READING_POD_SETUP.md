@@ -64,16 +64,16 @@ same WSL environment at the project root, then select Parakeet NeMo in the panel
 
 The panel initializes a writable `output/reading-pod/Reading Pod.mmp` from the
 tracked template. Scene and calibration paths are relative to the checkout.
-Saved layouts and cue assignments under `output/` survive setup and pulls. The
-first run seeds the current Sky Garden cue assignments and 250 ms crossfade.
+Saved layouts and scene assignments under `output/` survive setup and pulls. The
+first run seeds the current Sky Garden scene assignments and 250 ms crossfade.
 
 ## Load a locally supplied book
 
-The *Night Tiger* projection clips, audio, previews and cue assignments are
+The *Night Tiger* projection clips, audio, previews and scene assignments are
 included. Its print-derived passage and checkpoint wording are supplied separately.
 Place your authorized `checkpoints.json` at
 `recordings/library/stories/night_tiger/readers/night_tiger/checkpoints.json`
-and restart the panel. The import preserves the existing cue IDs and media paths.
+and restart the panel. The import preserves the existing MapMap scene IDs and media paths.
 
 For scene import, calibration editing and custom ports, see the
 [operator panel guide](../operator-panel/README.md). Session transcripts and

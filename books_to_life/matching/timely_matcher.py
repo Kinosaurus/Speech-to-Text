@@ -1,10 +1,12 @@
 """Bounded next-anchor recovery without lowering global match requirements."""
-from books_to_life.matching.alignment_matcher import AlignmentSpan, align_words
-from books_to_life.matching.boundary_matcher import BoundaryEvidenceMatcher
-from books_to_life.matching.checkpoint_matcher import fuzz
-from books_to_life.matching.effect_permission import EffectPermission, similar
-from books_to_life.matching.phonetic_endpoint import pronunciations
+from collections import defaultdict
 from dataclasses import replace
+
+from books_to_life.matching.alignment_matcher import AlignmentSpan, AlignmentUpdate, align_words
+from books_to_life.matching.boundary_matcher import BoundaryEvidenceMatcher
+from books_to_life.matching.checkpoint_matcher import fuzz, normalize_text
+from books_to_life.matching.effect_permission import ARTICLES, EffectPermission, similar
+from books_to_life.matching.phonetic_endpoint import pronunciations
 
 
 class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
@@ -12,19 +14,26 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     expand_default_window = False
     _permission_grace_seconds = 2.0
     _permission_grace_updates = 4
+    _landmark_words = 5
     _prompt_words = {'not', 'never', 'dont', "don't", 'say', 'repeat'}
     _negation_words = {'not', 'never', 'dont', "don't"}
 
     @staticmethod
     def _default_window_words(book_word_count):
-        five_percent_rounded = (5 * book_word_count + 50) // 100
-        return max(12, min(60, five_percent_rounded))
+        six_percent_rounded = (6 * book_word_count + 50) // 100
+        return max(12, min(60, six_percent_rounded))
 
     def __init__(self, *args, **kwargs):
         self._pending_effect = None
-        self._cue_prefix = None
+        self._checkpoint_prefix = None
         self._aside_prefix = None
+        self._retry = None
+        self._jump_candidate = None
+        self._landing_checkpoint = None
         super().__init__(*args, **kwargs)
+        self._landmarks = defaultdict(list)
+        for end in range(self._landmark_words, len(self.words) + 1):
+            self._landmarks[tuple(self.words[end - self._landmark_words:end])].append(end)
         self._effect_permissions = {
             str(cp['id']): EffectPermission(cp, self.default_min_coverage, self.words[max(0, start-3):start])
             for cp, (start, end) in zip(self.checkpoints, self.checkpoint_ranges)}
@@ -41,25 +50,261 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
 
     @property
     def hint_checkpoint_index(self):
-        # Reading progress can advance before an unfinished cue's permission resolves.
+        # Reading progress can advance before an unfinished checkpoint's permission resolves.
         return self.current_index - 1 if self._pending_effect is not None else self.current_index
 
+    def _start_retry(self, update, segments, time):
+        prefixes = {float(segment['start']): normalize_text(segment['text']).split()
+                    for segment in segments if float(segment['end']) == time}
+        self._retry = dict(update=update, time=time, prefixes=prefixes, confirmations=0,
+                           evidence=(time, [], False))
+
     def process(self, transcript, segments=None):
-        self._resumed_cue = False
+        self._jump_handled = False
+        previous_index = self.current_index
+        update = self._process_progress(transcript, segments)
+        if self._jump_handled:
+            return update
+        if self.current_index != previous_index:
+            self._retry = None
+        if segments and (update.effect_suppressed or self._retry):
+            end = max(float(segment['end']) for segment in segments)
+            if update.effect_suppressed:
+                self._start_retry(update, segments, end)
+            else:
+                return self._process_retry(update, segments, end)
+        return update
+
+    def _page_at(self, end):
+        return next(page for page, (start, stop) in self.page_ranges.items() if start < max(1, end) <= stop)
+
+    def _is_page_jump(self, start, end):
+        position = self.tracked_word_position
+        if end <= position - self.minimum_words:
+            return end < position - self.backtrack_words or self._page_at(end) != self._page_at(position)
+        if start >= position and self._page_at(start + 1) != self._page_at(position):
+            return True
+        return start >= position + self.minimum_words and end > position + self.window_words
+
+    def _matching_landmarks(self, heard):
+        size = self._landmark_words
+        candidates = []
+        for end in self._landmarks.get(tuple(heard[-size:]), ()):
+            start = end - size
+            while start and end - start < len(heard) and heard[start - end - 1] == self.words[start - 1]:
+                start -= 1
+            if len(set(self.words[start:end])) >= 5:
+                candidates.append((start, end))
+        longest = max((end - start for start, end in candidates), default=0)
+        # One extra matching word can come from an ASR split or rewrite at
+        # the start of a repeated line. Wait for stronger separation.
+        return [(start, end) for start, end in candidates if end - start >= longest - 1]
+
+    def _unfinished_landmark(self, heard, previous):
+        if previous is None or len(heard) <= self._landmark_words:
+            return False
+        _, end, observed_at, observed_on = previous
+        if (end == len(self.words) or self._audio_time - observed_at > 12
+                or self._fresh_updates - observed_on > 12):
+            return False
+        fragment, expected = heard[-1], self.words[end]
+        return (len(fragment) < len(expected) and expected.startswith(fragment)
+                and heard[-self._landmark_words - 1:-1] == self.words[end - self._landmark_words:end])
+
+    def _reacquire_position(self):
+        heard = self._buffer
+        best = self._matching_landmarks(heard)
+        if not best:
+            # Ignore adjacent decoder repeats for position lookup. They cannot
+            # extend a match, and effect permission still sees the raw words.
+            heard = [word for i, word in enumerate(heard) if not i or word != heard[i - 1]]
+            best = self._matching_landmarks(heard)
+        previous, self._jump_candidate = self._jump_candidate, None
+        unfinished = not best and self._unfinished_landmark(heard, previous)
+        if not unfinished and not any(self._is_page_jump(start, end) for start, end in best):
+            return None
+
+        self._jump_handled = True
+        waiting = AlignmentUpdate(None, 0, 0, 0, False, self.completed,
+                                  tracked_word_position=self.tracked_word_position, ambiguous=len(best) > 1)
+        if unfinished:
+            # Hold the exact landmark across a partial ASR word. Only the
+            # complete matching word in later audio can confirm the move.
+            self._jump_candidate = previous
+            return waiting
+        if len(best) > 1:
+            self._reject_candidate(True)
+            return waiting
+        start, end = best[0]
+        offset = len(heard) - (end - start)
+        prefix = heard[max(0, offset - 3):offset]
+        if self._prompt_words.intersection(prefix) and prefix != self.words[max(0, start-len(prefix)):start]:
+            return waiting
+        self._jump_candidate = (start, end, self._audio_time, self._fresh_updates)
+        if previous is None:
+            return waiting
+        prior_start, prior_end, prior_time, prior_update = previous
+        if (start >= prior_end or end <= prior_start or self._audio_time - prior_time > 12
+                or self._fresh_updates - prior_update > 12):
+            return waiting
+        if end <= prior_end:
+            self._jump_candidate = previous
+            return waiting
+        if self._segments and self._audio_time <= prior_time:
+            # Remember a longer revision as already seen. Repeating it with
+            # a newer timestamp cannot make it a second observation.
+            return waiting
+        if end - start == prior_end - prior_start == self._landmark_words:
+            # Two sliding minimum-length matches do not establish that the
+            # recognizer retained the first landmark while extending it.
+            return waiting
+        return self._commit_page_jump(start, end, prior_end, raw_landmark=heard is self._buffer)
+
+    def _commit_page_jump(self, start, end, prior_end, *, raw_landmark):
+        self._jump_candidate = None
+        self._landing_checkpoint = None
+        scene = self._scene(end)
+        # A correction within the withheld checkpoint's page can bring the reader
+        # back to that checkpoint. Keep its retry until they leave that page or reach
+        # a later checkpoint, and leave the settled checkpoint frontier intact on a rewind.
+        if scene >= self.current_index or (self._retry is not None and
+                self._page_at(end) != self._page_at(self._checkpoint_ends[self.current_index - 1])):
+            self._retry = None
+        self._checkpoint_prefix = self._aside_prefix = self._boundary_prefix = self._last_split = None
+        self._clear_evidence()
+        self._misses = 0
+        suppressed = (self._close_pending(),) if self._pending_effect is not None else ()
+        self.tracked_word_position = end
+        skipped = ()
+        checkpoint = None
+        evidence = []
+        required = 2
+        if scene >= self.current_index:
+            checkpoint_start, checkpoint_end = self.checkpoint_ranges[scene]
+            candidate = self.checkpoints[scene]
+            permission = self._effect_permissions[str(candidate['id'])]
+            required = candidate.get('stability', self.default_stability)
+            recent = end - checkpoint_end < 4 or 0 <= prior_end - checkpoint_end < 4
+            checkpoint_buffer = self._buffer
+            if raw_landmark:
+                checkpoint_buffer = checkpoint_buffer[:len(checkpoint_buffer) - (end - checkpoint_end)]
+            # Position alone cannot catch up even an ambience checkpoint after a jump.
+            heard_checkpoint = start <= checkpoint_start and recent and permission.supports_anchor(
+                checkpoint_buffer, word_evidence=evidence)[0]
+            if heard_checkpoint and required <= 2:
+                checkpoint = candidate
+            stop = scene if heard_checkpoint else scene + 1
+            skipped = tuple(str(item['id']) for item in self.checkpoints[self.current_index:stop])
+            self.skipped_checkpoint_ids.update(skipped)
+            self.current_index = scene + 1 if checkpoint else stop
+            if heard_checkpoint and checkpoint is None:
+                # Carry the two independent landmark observations into the normal
+                # checkpoint matcher when this checkpoint requires a higher confirmation count.
+                self._pending_scene = scene
+                self.confirmations = 2
+                self._evidence_end = end
+                self._evidence_time = self._audio_time
+                self._evidence_update = self._fresh_updates
+                self._evidence_text = tuple(self._buffer)
+                self._evidence_completed = bool(self._segments and self._segments[-1]['completed'])
+                self._landing_checkpoint = (scene, self._audio_time, self._fresh_updates)
+        ident = str(checkpoint['id']) if checkpoint else None
+        if ident is not None:
+            self.triggered_checkpoint_ids.add(ident)
+        return AlignmentUpdate(ident, 100, 2, required, checkpoint is not None, self.completed,
+                               checkpoint_position=checkpoint['checkpoint_position'] if checkpoint else None,
+                               effect=checkpoint['effect'] if checkpoint else None,
+                               effect_policy=permission.policy if checkpoint else None,
+                               tracked_word_position=end, page=self._page_at(end), alignment_start=start,
+                               alignment_end=end, skipped_checkpoint_ids=skipped, recovering=True,
+                               additional_suppressed_checkpoint_ids=suppressed,
+                               cue_word_evidence=tuple(evidence) if self.explain_matches else ())
+
+    def _process_retry(self, update, segments, end):
+        retry = self._retry
+        prior_end, prior_words, prior_completed = retry['evidence']
+        if end <= retry['time'] or end < prior_end:
+            return update
+        heard = []
+        completed = False
+        for segment in sorted(segments, key=lambda item: float(item['start'])):
+            if float(segment['end']) <= retry['time']:
+                continue
+            start = float(segment['start'])
+            words = normalize_text(segment['text']).split()
+            if start in retry['prefixes']:
+                # Cumulative ASR can revise earlier speech. Only count additions
+                # to a prefix that still matches the transcript at suppression.
+                prefix = retry['prefixes'][start]
+                if words[:len(prefix)] != prefix:
+                    # A rewrite invalidates the boundary. Use this snapshot as
+                    # the new baseline and wait for a subsequent append.
+                    self._start_retry(retry['update'], segments, end)
+                    return update
+                words = words[len(prefix):]
+            elif start < retry['time']:
+                continue
+            if words:
+                heard.extend(words)
+                completed = bool(segment.get('completed', False))
+        heard = heard[-self.transcript_words:]
+        if heard == prior_words and completed == prior_completed:
+            return update
+        retry['evidence'] = (end, heard, completed)
+        saved = retry['update']
+        permission = self._effect_permissions[saved.checkpoint_id]
+        evidence = []
+        allowed, _ = permission.permits(heard, allow_word_boundaries=True,
+                                         allow_phonetic_endpoint=True, allow_article_omissions=True,
+                                         word_evidence=evidence)
+        if not allowed or any(word.kind == 'omitted' and word.expected not in ARTICLES for word in evidence):
+            retry['confirmations'] = 0
+            return update
+        if end - prior_end > 12:
+            retry['confirmations'] = 0
+        if end > prior_end and len(evidence) == len(permission.anchor) and all(
+                word.kind == 'exact' for word in evidence):
+            # Native ASR may send a short, exact reread in one update.
+            retry['confirmations'] = saved.confirmations_required
+        elif end > prior_end or (completed and not prior_completed and heard == prior_words):
+            retry['confirmations'] += 1
+        if retry['confirmations'] < saved.confirmations_required:
+            return update
+        self._retry = None
+        self.suppressed_checkpoint_ids.discard(saved.checkpoint_id)
+        self.triggered_checkpoint_ids.add(saved.checkpoint_id)
+        return replace(saved, triggered=True, effect=self.checkpoints[self.current_index - 1]['effect'],
+                       effect_suppressed=False, effect_suppression_reason=None,
+                       confirmations=retry['confirmations'],
+                       cue_word_evidence=tuple(evidence) if self.explain_matches else (),
+                       word_evidence=(), partial_words=(), additional_suppressed_checkpoint_ids=(),
+                       skipped_checkpoint_ids=(), tracked_word_position=self.tracked_word_position,
+                       completed=self.completed)
+
+    def _process_progress(self, transcript, segments):
+        self._resumed_checkpoint = False
         self._aside_completed = False
         previous_index = self.current_index
         previous_position = self.tracked_word_position
-        if previous_index >= len(self.checkpoints) and self._pending_effect is not None:
-            # Ingest fresh final-word revisions even after reading reaches EOF.
-            # Bypass the next-anchor helper, which requires an unread checkpoint.
+        landing_checkpoint = self._landing_checkpoint
+        if previous_index >= len(self.checkpoints):
+            # Keep listening for a reread or page jump after the final checkpoint.
             fresh = super()._ingest(transcript, segments)
+            recovery = self._reacquire_position() if fresh else None
+            if recovery is not None:
+                return recovery
+            if self._pending_effect is None:
+                return AlignmentUpdate(None, 0, 0, 0, False, True, tracked_word_position=self.tracked_word_position)
             update = replace(self._pending_effect['update'], triggered=False, effect=None,
                              completed=False, duplicate=not fresh, skipped_checkpoint_ids=())
         else:
             update = super().process(transcript, segments)
+        if self._jump_handled:
+            return update
         if self.current_index != previous_index:
-            self._cue_prefix = None
+            self._checkpoint_prefix = None
             self._aside_prefix = None
+            self._landing_checkpoint = None
         extra_suppressed = ()
         if self._pending_effect is not None:
             pending = self._pending_effect
@@ -72,6 +317,16 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         if not update.triggered:
             return update
         permission = self._effect_permissions[update.checkpoint_id]
+        checkpoint_start, checkpoint_end = self.checkpoint_ranges[self.current_index - 1]
+        if (previous_position <= checkpoint_start and update.alignment_start >= checkpoint_end
+                and (permission.policy == 'ambience' or update.skipped_checkpoint_ids
+                     or self._page_at(update.alignment_start + 1) != self._page_at(previous_position))
+                and not permission.supports_anchor(self._buffer)[0]):
+            self.triggered_checkpoint_ids.discard(update.checkpoint_id)
+            self.skipped_checkpoint_ids.add(update.checkpoint_id)
+            return replace(update, triggered=False, effect=None, completed=self.completed,
+                           skipped_checkpoint_ids=(*update.skipped_checkpoint_ids, update.checkpoint_id),
+                           additional_suppressed_checkpoint_ids=extra_suppressed)
         # Extra permission routes belong to the acquired NEXT checkpoint;
         # a cold-start match or a jump to a later scene cannot use this aid.
         locally_acquired = (previous_position > 0
@@ -87,13 +342,23 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
                                                  and self.checkpoint_ranges[previous_index][1] <= previous_position + self.window_words
                                                  and update.checkpoint_id == str(self.checkpoints[previous_index]['id'])),
                                              word_evidence=words)
+        if not allowed and landing_checkpoint is not None:
+            scene, time, heard_on_update = landing_checkpoint
+            start, end = update.alignment_start, update.alignment_end
+            if (scene == self.current_index - 1 and start <= checkpoint_start
+                    and self._audio_time - time <= 12 and self._fresh_updates - heard_on_update <= 12
+                    and self._buffer[-(end-start):] == self.words[start:end]):
+                # The confirmed alignment still contains the exact checkpoint heard
+                # on landing, even if more words now follow its endpoint.
+                checkpoint_tail = self._buffer[:len(self._buffer) - (end - checkpoint_end)]
+                allowed, reason = permission.permits(checkpoint_tail, word_evidence=words)
         if not allowed and not update.skipped_checkpoint_ids:
             evidence = self._phonetic_phrase_support(previous_index, previous_position, update.recovering,
                                                      word_evidence=words)
             if evidence:
                 allowed = True
                 update = replace(update, partial_words=evidence[3])
-        if not allowed and self._resumed_cue:
+        if not allowed and self._resumed_checkpoint:
             # Both pieces were verified against this exact anchor in order.
             allowed, reason = permission.permits(permission.anchor, word_evidence=words)
         if allowed:
@@ -205,15 +470,15 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         fresh = super()._ingest(transcript, segments)
         if fresh:
             self._remember_aside_prefix()
-        if fresh and self._cue_prefix is not None:
-            prefix = self._cue_prefix
+        if fresh and self._checkpoint_prefix is not None:
+            prefix = self._checkpoint_prefix
             start, _ = self.checkpoint_ranges[self.current_index]
             for segment in self._segments:
                 if segment['start'] == prefix['segment_start']:
                     offset = prefix['offset']
                     length = prefix['end'] - start
                     if segment['text'].split()[offset:offset+length] != self.words[start:prefix['end']]:
-                        self._cue_prefix = None
+                        self._checkpoint_prefix = None
                     break
         if not fresh or self._ending_supported():
             return fresh
@@ -238,7 +503,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         return fresh
 
     def _remember_aside_prefix(self):
-        """Keep exact, locally acquired cue words while ASR adds an aside."""
+        """Keep exact, locally acquired checkpoint words while ASR adds an aside."""
         start, end = self.checkpoint_ranges[self.current_index]
         permission = self._effect_permissions[str(self.current_checkpoint['id'])]
         if (not self._segments or permission.policy != 'one_shot'
@@ -261,7 +526,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             return
 
     def _aside_continuation(self, start, end):
-        """Return whether an aside is underway and whether its cue has resumed."""
+        """Return whether an aside is underway and whether its checkpoint has resumed."""
         if self._aside_prefix is None:
             return False, False
         segment_start, offset, stop, observed_at = self._aside_prefix
@@ -342,15 +607,30 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         if sum(self.words[i:i + len(anchor)] == anchor for i in range(len(self.words) - len(anchor) + 1)) != 1:
             return None
         permission = self._effect_permissions[str(self.checkpoints[index]['id'])]
+        threshold = self._threshold(index, recovering)
+        if position >= start and not recovering and self._segments:
+            dialect_words = [] if word_evidence is not None else None
+            evidence = permission.singapore_phrase_support(
+                self._buffer, threshold, len(self._segments[-1]['text'].split()), word_evidence=dialect_words,
+            )
+            if evidence and len(anchor) >= self.minimum_words:
+                spoken = self._buffer[-len(anchor):]
+                # An exact reading elsewhere in the book takes precedence over
+                # treating that same wording as a pronunciation variant here.
+                if not any(self.words[i:i + len(anchor)] == spoken
+                           for i in range(len(self.words) - len(anchor) + 1)):
+                    if word_evidence is not None:
+                        word_evidence[:] = dialect_words
+                    return evidence
         evidence = permission.phonetic_phrase_support(
-            self._buffer, self._threshold(index, recovering), include_partial=True, word_evidence=word_evidence,
+            self._buffer, threshold, include_partial=True, word_evidence=word_evidence,
         )
         if evidence and evidence[1] >= min(self.minimum_words, len(anchor)):
             return evidence
         return None
 
     def _alignment_candidates(self, low, high):
-        candidates = self._cue_alignment_candidates(low, high)
+        candidates = self._checkpoint_alignment_candidates(low, high)
         start, end = self.checkpoint_ranges[self.current_index]
         waiting, self._aside_completed = self._aside_continuation(start, end)
         if self._aside_completed and low <= start < end <= high:
@@ -358,7 +638,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         elif waiting and not self._effect_permissions[str(self.current_checkpoint['id'])].supports_anchor(self._buffer)[0]:
             candidates = [span for span in candidates if self._scene(span.end) != self.current_index]
         # A short match can establish nearby progress. For a large jump,
-        # require either more matching words or evidence inside the target cue.
+        # require either more matching words or evidence inside the target checkpoint.
         return [span for span in candidates if self._supports_forward_jump(span)]
 
     def _supports_forward_jump(self, span):
@@ -369,10 +649,10 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             return True
         if scene < self.current_index:
             return False
-        _, cue_end = self.checkpoint_ranges[scene]
-        return span.start <= cue_end - self.minimum_words
+        _, checkpoint_end = self.checkpoint_ranges[scene]
+        return span.start <= checkpoint_end - self.minimum_words
 
-    def _cue_alignment_candidates(self, low, high):
+    def _checkpoint_alignment_candidates(self, low, high):
         candidates = super()._alignment_candidates(low, high)
         start, end = self.checkpoint_ranges[self.current_index]
         anchor = self.words[start:end]
@@ -395,7 +675,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
                     start, end, 100 * matched / total, matched, total, required_confirmations=1,
                     partial_words=partial, word_evidence=tuple(enumerate(article_words or (), start)),
                 ))
-        if self._continues_cue() and low <= self._cue_prefix['end'] < end <= high:
+        if self._continues_checkpoint() and low <= self._checkpoint_prefix['end'] < end <= high:
             candidates.append(AlignmentSpan(start, end, 100.0, len(anchor), len(anchor)))
         # Reading progress and effect permission share contextual phonetic
         # endpoint evidence. Otherwise a valid endpoint can age out while the
@@ -445,8 +725,8 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
                               if s.end == end)
         return candidates
 
-    def _continues_cue(self):
-        prefix = self._cue_prefix
+    def _continues_checkpoint(self):
+        prefix = self._checkpoint_prefix
         if prefix is None or not self._segments:
             return False
         _, end = self.checkpoint_ranges[self.current_index]
@@ -470,17 +750,17 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     def _confirm_candidate(self, scene, best):
         target = self.current_index
         start,end = self.checkpoint_ranges[target]
-        self._resumed_cue = scene == target and (
-            (best.end == end and self._continues_cue()) or self._aside_completed)
-        if self._resumed_cue and self._pending_scene != scene:
+        self._resumed_checkpoint = scene == target and (
+            (best.end == end and self._continues_checkpoint()) or self._aside_completed)
+        if self._resumed_checkpoint and self._pending_scene != scene:
             prefix_end, evidence_time = (self._aside_prefix[2:] if self._aside_completed
-                                         else (self._cue_prefix['end'], self._cue_prefix['audio_end']))
+                                         else (self._checkpoint_prefix['end'], self._checkpoint_prefix['audio_end']))
             self._pending_scene = scene
             self.confirmations = 1
             self._evidence_end = prefix_end
             self._evidence_time = evidence_time
         if best.end <= start or best.end > end:
-            self._cue_prefix = None
+            self._checkpoint_prefix = None
         elif self._segments and best.start <= start and start+3 <= best.end < end:
             segment = self._segments[-1]
             heard = segment['text'].split()
@@ -488,7 +768,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             offset = len(heard) - len(partial)
             if (heard[offset:] == partial and len(set(partial)) >= 3
                     and not self._prompt_words.intersection(heard[max(0, offset-3):offset])):
-                self._cue_prefix = dict(end=best.end, segment_start=segment['start'],
+                self._checkpoint_prefix = dict(end=best.end, segment_start=segment['start'],
                                         audio_end=segment['end'], offset=offset)
         live = self._live_prefix(scene)
         prefix = self._boundary_prefix

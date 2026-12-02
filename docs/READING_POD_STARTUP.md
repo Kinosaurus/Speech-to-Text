@@ -17,7 +17,7 @@ This guide describes the Windows PC configured on 19 November 2026. It covers sp
 | NeMo environment inside Ubuntu WSL | `/home/heart/.venvs/books-to-life-nemo` |
 | Default NeMo model | `model-cache\nemotron-nemo\nemotron-speech-streaming-en-0.6b.nemo` |
 
-The working pod features and media are spread across these folders. On another PC, provision the client, model, compatible MapMap build, project, scene files and cue assignments together. The [iteration report](READING_POD_ITERATION_REPORT.md) records which work is still local.
+The working pod features and media are spread across these folders. On another PC, provision the client, model, compatible MapMap build, project, scene files and scene assignments together. The [iteration report](READING_POD_ITERATION_REPORT.md) records which work is still local.
 
 ## Everyday startup
 
@@ -90,23 +90,23 @@ Nemotron uses 160 ms chunks and the panel sends 80 ms microphone packets. Startu
 6. Continue through the remaining pages. Confirm the local checkpoint sounds and any assigned projection changes.
 7. Click **End experience**. Capture should stop and the projection should return to the grid.
 
-The live match evidence explains support for the current checkpoint, including sound-alikes, missing words and forgiven articles. The same matcher decides whether a cue can fire. An accepted checkpoint fires once during the session.
+The live match evidence explains support for the current checkpoint, including sound-alikes, missing words and forgiven articles. The same matcher decides whether a checkpoint can fire. An accepted checkpoint fires once during the session.
 
 ## Preview without a projector
 
-Choose **The Night Tiger** and click **Test cue** beside a media checkpoint. The browser preview plays its scene and sound together. **Close preview** stops it. Playback starts when you click. A browser preview checks the media independently of MapMap projection and speech recognition.
+Choose **The Night Tiger** and click **Test checkpoint** beside a media checkpoint. The browser preview plays its scene and sound together. **Close preview** stops it. Playback starts when you click. A browser preview checks the media independently of MapMap projection and speech recognition.
 
-The story has 28 narration checkpoints and eight media effects. Check the OCR-derived words against the physical book. [Night Tiger page and cue list](../recordings/library/stories/night_tiger/README.md)
+The story has 28 narration checkpoints and eight media effects. Check the OCR-derived words against the physical book. [Night Tiger page and checkpoint list](../recordings/library/stories/night_tiger/README.md)
 
 ## Import scenes and assign them to checkpoints
 
 1. Put new MP4, MOV, WebM, PNG or JPEG files under the active checkout's `scenes\` folder. Subfolders are supported. Keep the files there after import.
 2. End the reading session. Save any MapMap edits and close MapMap normally so it can release the master before the panel updates it.
-3. Click **Preflight → Import scenes**. Imported cues reuse the saved three-wall layout. Media is centered and cropped to fill it; a 2.4:1 asset fills the current layout without a crop.
-4. Above the checkpoints, click **Edit MapMap cues**. Assign an imported scene to each desired checkpoint. Assignments save locally as you make changes.
+3. Click **Preflight → Import scenes**. Imported scenes reuse the saved three-wall layout. Media is centered and cropped to fill it; a 2.4:1 asset fills the current layout without a crop.
+4. Above the checkpoints, click **Edit MapMap scenes**. Assign an imported scene to each desired checkpoint. Assignments save locally as you make changes.
 5. Start **Start Reading Pod MapMap.cmd** again. Select the story in the panel, then preview an assigned scene when ready.
 
-**No MapMap cue** restores ordinary local playback for that checkpoint. Stills and silent videos retain the checkpoint's local sound. A video with its own soundtrack replaces the local sound. A checkpoint that only plays local sound leaves the current projected scene up.
+**No MapMap scene** restores ordinary local playback for that checkpoint. Stills and silent videos retain the checkpoint's local sound. A video with its own soundtrack replaces the local sound. A checkpoint that only plays local sound leaves the current projected scene up.
 
 The master keeps the full library. The generated project contains the selected story's assigned projection scenes and calibration grid. The renderer prepares video players when needed, holds the current scene until the incoming frame is ready, and releases the old player after the transition. Choose the crossfade duration or **Cut** under **Scene transition**. Start, end and manual reset return to the grid. [Scene library guide](../scenes/README.md)
 

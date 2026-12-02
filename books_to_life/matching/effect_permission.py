@@ -4,6 +4,7 @@ import math
 from books_to_life.matching.checkpoint_matcher import WordEvidence, fuzz, normalize_text
 from books_to_life.matching.phonetic_endpoint import (
     phonetic_endpoint_match, phonetic_split_match, phonetic_word_credit, pronunciations,
+    singapore_pronunciation_match,
 )
 from books_to_life.matching.word_boundaries import PROMPT_WORDS, recent_boundary_matches
 
@@ -137,6 +138,37 @@ class EffectPermission:
         """Return ordered content-word evidence when the cue's articles are missing."""
         return self._supports_anchor(buffer, omitted_articles_only=True, include_partial=include_partial,
                                      word_evidence=word_evidence)[0]
+
+    def singapore_phrase_support(self, buffer, threshold, segment_word_count, *, word_evidence=None):
+        """Allow one pronunciation variant at the end of a single ASR segment."""
+        length = len(self.anchor)
+        if min(len(buffer), segment_word_count) < length:
+            return None
+        start = len(buffer) - length
+        window = buffer[start:]
+        differences = [i for i, (word, heard) in enumerate(zip(self.anchor, window)) if word != heard]
+        if len(differences) != 1:
+            return None
+        index, = differences
+        reference, heard = self.anchor[index], window[index]
+        if (reference in self.required or reference in PROMPT_WORDS or heard in PROMPT_WORDS
+                or not singapore_pronunciation_match(reference, heard)):
+            return None
+        exact_content = {word for word, token in zip(self.anchor, window)
+                         if word == token and word not in ARTICLES}
+        prefix = buffer[max(0, start - 3):start]
+        if (len(exact_content) < 4
+                or (PROMPT_WORDS.intersection(prefix) and prefix != self.preceding[-len(prefix):])):
+            return None
+        score = 100 * (length - .25) / length
+        if score < max(threshold, 100 * self.coverage):
+            return None
+        if word_evidence is not None:
+            word_evidence[:] = [
+                WordEvidence(word, token, 'sound' if i == index else 'exact', .75 if i == index else 1.)
+                for i, (word, token) in enumerate(zip(self.anchor, window))
+            ]
+        return score, length, length, ((start + index, reference, .75),)
 
     def phonetic_phrase_support(self, buffer, threshold, *, include_partial=False, word_evidence=None):
         """Find recent ordered phrase evidence, including a supported endpoint."""

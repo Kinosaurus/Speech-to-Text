@@ -16,6 +16,17 @@ def callback(matcher, text, time, completed=False):
     return matcher.process(text, [dict(start=0, end=time, text=text, completed=completed)])
 
 
+def acquire_cue_prefix(matcher, anchor, *, completed=False):
+    opening = 'we walked along a quiet path'
+    initial = opening + ' then '
+    prefix = initial + anchor.rsplit(' ', 1)[0]
+    for time, text in enumerate((opening, initial.strip(), prefix), 1):
+        update = callback(matcher, text, time, completed=completed and time == 3)
+        if update.triggered:
+            raise AssertionError('The effect fired before the cue endpoint.')
+    return initial, prefix
+
+
 class ContextualPhoneticProgressTests(unittest.TestCase):
     def test_grouped_sound_match_and_fuzzy_spelling_can_confirm_the_next_cue(self):
         anchor = 'the children quietly showed great patience'
@@ -161,6 +172,88 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
         for time, text in enumerate(['we walked along a quiet path', prefix,
                                      prefix + ' then we went home'], 1):
             self.assertFalse(callback(matcher, text, time, time == 3).triggered)
+
+    def test_singapore_variants_can_confirm_one_cue_and_keep_the_asr_word(self):
+        for anchor, heard in [('she remembered what happened back then', 'den'),
+                              ('he stopped beside the gate to ask', 'ass'),
+                              ('he stopped beside the gate to sort', 'sought')]:
+            with self.subTest(anchor=anchor, heard=heard):
+                matcher = TimelyEvidenceMatcher(manifest(anchor))
+                matcher.explain_matches = True
+                _, prefix = acquire_cue_prefix(matcher, anchor)
+                transcript = f'{prefix} {heard}'
+                self.assertFalse(callback(matcher, transcript, 4).triggered)
+                update = callback(matcher, transcript, 5, completed=True)
+                self.assertTrue(update.triggered)
+                self.assertEqual(update.checkpoint_id, 'last')
+                self.assertEqual(matcher._buffer[-1], heard)
+                last = update.cue_word_evidence[-1]
+                self.assertEqual((last.expected, last.heard, last.kind, last.credit),
+                                 (anchor.split()[-1], heard, 'sound', .75))
+                self.assertFalse(callback(matcher, transcript, 6, completed=True).triggered)
+
+    def test_singapore_phrase_support_accepts_one_internal_variant_with_exact_context(self):
+        anchor = 'the hikers walked slowly and then waved'
+        permission = EffectPermission(dict(checkpoint_text=anchor), .8, [])
+        heard = 'the hikers walked slowly and den waved'.split()
+        evidence = permission.singapore_phrase_support(heard, 82, len(heard))
+        self.assertEqual(evidence[3], ((5, 'then', .75),))
+        self.assertIsNone(permission.singapore_phrase_support(heard, 98, len(heard)))
+        for text in ('the hikers walked slowly and den',
+                     'the walkers walked slowly and den waved',
+                     'never the hikers walked slowly and den waved'):
+            with self.subTest(text=text):
+                tokens = text.split()
+                self.assertIsNone(permission.singapore_phrase_support(tokens, 82, len(tokens)))
+        repeated = EffectPermission(dict(checkpoint_text='we go go go to ask'), .8, [])
+        self.assertIsNone(repeated.singapore_phrase_support('we go go go to ass'.split(), 82, 6))
+
+    def test_singapore_variant_stays_off_in_noncue_speech(self):
+        anchor = 'he stopped beside the gate to ask'
+        variant = 'he stopped beside the gate to ass'
+        for heard in (f'repeat {variant}', f'never {variant}', 'he stopped beside the gate to add',
+                      'he stopped beside the gate', 'he stood beside the gate to ass',
+                      'beside the gate he stopped to ass'):
+            with self.subTest(heard=heard):
+                matcher = TimelyEvidenceMatcher(manifest(anchor))
+                initial, _ = acquire_cue_prefix(matcher, anchor)
+                self.assertFalse(callback(matcher, initial + heard, 4).triggered)
+                self.assertFalse(callback(matcher, initial + heard, 5, completed=True).triggered)
+                self.assertFalse(matcher.triggered_checkpoint_ids)
+
+    def test_singapore_variant_cannot_supply_a_required_word_or_disambiguate_book_text(self):
+        anchor = 'he stopped beside the gate to ask'
+        variant = 'he stopped beside the gate to ass'
+        repeated = manifest(anchor, word_start=7, word_end=14)
+        repeated['pages'][0]['text'] += f' after a while {anchor}'
+        competing = manifest(anchor)
+        competing['pages'][0]['text'] += f' after a while {variant}'
+        for cfg in (manifest(anchor, required_words=['ask']), repeated, competing):
+            with self.subTest(cfg=cfg):
+                matcher = TimelyEvidenceMatcher(cfg)
+                initial, _ = acquire_cue_prefix(matcher, anchor)
+                self.assertFalse(callback(matcher, initial + variant, 4).triggered)
+                self.assertFalse(callback(matcher, initial + variant, 5, completed=True).triggered)
+                self.assertFalse(matcher.triggered_checkpoint_ids)
+
+    def test_singapore_variant_cannot_confirm_on_cold_start_split_utterance_or_same_audio(self):
+        anchor = 'he stopped beside the gate to ask'
+        variant = 'he stopped beside the gate to ass'
+        cold = TimelyEvidenceMatcher(manifest(anchor))
+        self.assertFalse(callback(cold, variant, 1, completed=True).triggered)
+        self.assertFalse(callback(cold, variant, 2, completed=True).triggered)
+
+        split = TimelyEvidenceMatcher(manifest(anchor))
+        _, prefix = acquire_cue_prefix(split, anchor, completed=True)
+        segments = [dict(start=0, end=3, text=prefix, completed=True),
+                    dict(start=3, end=4, text='ass', completed=True)]
+        self.assertFalse(split.process(f'{prefix} ass', segments).triggered)
+        self.assertFalse(split.process(f'{prefix} ass', segments).triggered)
+
+        revision = TimelyEvidenceMatcher(manifest(anchor))
+        initial, _ = acquire_cue_prefix(revision, anchor)
+        self.assertFalse(callback(revision, initial + variant, 3).triggered)
+        self.assertFalse(callback(revision, initial + variant, 3).triggered)
 
 
 if __name__ == '__main__':

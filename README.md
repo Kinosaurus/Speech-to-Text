@@ -1,7 +1,7 @@
 # Books to Life Reading Pod
 
 The Reading Pod listens as a child reads aloud, follows their place in the
-selected story, and plays sound and projection cues at authored checkpoints.
+selected story, and plays sound effects and projected scenes at authored checkpoints.
 
 ## Start on this Windows PC
 
@@ -65,7 +65,7 @@ flowchart LR
     Capture -->|"Audio over WebSocket"| ASR
     ASR -->|"Streaming transcript"| Tracker
     Tracker -->|"Transcript, progress, fired checkpoints"| Panel
-    Panel -->|"Assigned cue over OSC"| MapMap["MapMap<br/>projector and scene audio"]
+    Panel -->|"Assigned scene over OSC"| MapMap["MapMap<br/>projector and scene audio"]
 ```
 
 | Part | What it does |
@@ -78,7 +78,7 @@ flowchart LR
 
 The panel loads passages and checkpoints from
 [`recordings/library/stories/`](recordings/README.md), projection media from
-[`scenes/`](scenes/README.md), and cue assignments from its MapMap configuration.
+[`scenes/`](scenes/README.md), and scene assignments from its MapMap configuration.
 Session transcripts go to `output/operator-sessions/`. The client saves a WAV
 there when **Save recording** is enabled. Book preparation happens upstream of
 this runtime. A book's manifest and media need to be available locally before
@@ -91,7 +91,7 @@ the panel can use them.
 | Panel asks you to build React | Run `npm.cmd --prefix operator-panel ci` and then `npm.cmd --prefix operator-panel run build` from the root. |
 | Recognition stays unavailable | Check **Preflight** and `output/operator-server/nemo.log` for WSL, CUDA, or model startup errors. |
 | Microphone is silent or missing | Check Windows microphone permissions, refresh the panel, and confirm **Input in use** after starting. |
-| No projection cue | Check **Preflight → Check setup**, confirm MapMap is using OSC port `12346`, and use **Edit MapMap cues** to check the assignment. |
+| No projected scene | Check **Preflight → Check setup**, confirm MapMap is using OSC port `12346`, and use **Edit MapMap scenes** to check the assignment. |
 
 - [Detailed startup for this PC](docs/READING_POD_STARTUP.md)
 - [Panel controls, scene imports and wall calibration](operator-panel/README.md)

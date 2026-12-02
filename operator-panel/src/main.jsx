@@ -293,10 +293,10 @@ function CheckpointEvidence({ evidence, autoOpen }) {
       </summary>
       <p>{confirmations} of {required} required alignment confirmations</p>
       {reason && <p className="evidence-reason">{reason}</p>}
-      {primary.length > 0 && <MatchWords title={cueWords.length ? 'Cue evidence' : 'Latest reading alignment'} words={primary} />}
+      {primary.length > 0 && <MatchWords title={cueWords.length ? 'Checkpoint evidence' : 'Latest reading alignment'} words={primary} />}
       {Boolean(alignmentDiffers) && (
         <>
-          <p>The reading alignment gives the match score. The cue evidence shows what cleared the effect check.</p>
+          <p>The reading alignment gives the match score. The checkpoint evidence shows which words supported playback.</p>
           <MatchWords title="Reading alignment" words={words} />
         </>
       )}
@@ -344,7 +344,7 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
   const playbackLabel = passagePlaybackLabel(passage);
   const evidenceCheckpoint = matchEvidence[readingCheckpoint] ? readingCheckpoint
     : passage.checkpoints.findLast(({ id }) => matchEvidence[id] && (
-      fired.includes(id) || ['Checking ending', 'Cue withheld'].includes(cueStatus[id])
+      fired.includes(id) || ['Checking ending', 'Checkpoint withheld'].includes(cueStatus[id])
     ))?.id;
   return (
     <section className="card preview" aria-labelledby="preview-title">
@@ -372,10 +372,10 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
         <h3>Checkpoints</h3>
         {canEditCues && (
           <button type="button" disabled={cueEditingDisabled} aria-expanded={showCueEditors}
-            onClick={() => setEditingCues(!editingCues)}>{showCueEditors ? 'Done editing cues' : 'Edit MapMap cues'}</button>
+            onClick={() => setEditingCues(!editingCues)}>{showCueEditors ? 'Done editing scenes' : 'Edit MapMap scenes'}</button>
         )}
       </div>
-      {showCueEditors && <small className="cue-editor-note">Cues from {mapmapProject}. Changes save locally as you make them.</small>}
+      {showCueEditors && <small className="cue-editor-note">Scenes from {mapmapProject}. Changes save locally as you make them.</small>}
       {assignmentMessage && <p className="cue-editor-note" role="status">{assignmentMessage}</p>}
       <ol className="checkpoints">
         {passage.checkpoints.map(({ id, checkpoint_text, page, playback, preview_url: previewUrl, mapmap_cue: assignedCue }) => {
@@ -396,21 +396,21 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
                     {playback.detail && <small>{playback.detail}</small>}
                   </div>
                 )}
-                {assignedCue && !cueAvailable && <small className="cue-unavailable">The saved MapMap cue is unavailable in this project.</small>}
+                {assignedCue && !cueAvailable && <small className="cue-unavailable">The saved MapMap scene is unavailable in this project.</small>}
                 {previewUrl && (
                   <button type="button" className="checkpoint-preview-button" aria-expanded={previewOpen}
-                    aria-label={`${previewOpen ? 'Close preview' : 'Test cue'} for page ${page}, ${checkpoint_text}`}
+                    aria-label={`${previewOpen ? 'Close preview' : 'Test checkpoint'} for page ${page}, ${checkpoint_text}`}
                     disabled={previewDisabled} onClick={() => togglePreview(previewUrl)}>
-                    {previewOpen ? 'Close preview' : 'Test cue'}
+                    {previewOpen ? 'Close preview' : 'Test checkpoint'}
                   </button>
                 )}
                 {showCueEditors && (
                   <label className="cue-editor">
-                    <span>MapMap cue</span>
-                    <select aria-label={`MapMap cue for ${id}`} value={assignedCue ?? ''}
+                    <span>MapMap scene</span>
+                    <select aria-label={`MapMap scene for ${id}`} value={assignedCue ?? ''}
                       disabled={cueEditingDisabled} onChange={(event) => onAssignCue(String(id), event.target.value || null)}>
-                      <option value="">No MapMap cue</option>
-                      {assignedCue && !cueAvailable && <option value={assignedCue} disabled>Unavailable cue</option>}
+                      <option value="">No MapMap scene</option>
+                      {assignedCue && !cueAvailable && <option value={assignedCue} disabled>Unavailable scene</option>}
                       {cueOptions.map(({ id: cueId, title }) => <option key={cueId} value={cueId}>{title}</option>)}
                     </select>
                   </label>
@@ -424,7 +424,7 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
               </div>
               {previewOpen && (
                 <video className="checkpoint-preview-video" ref={attachPreviewPlayer} src={previewUrl}
-                  aria-label={`Cue preview for page ${page}`} controls playsInline preload="none" />
+                  aria-label={`Checkpoint preview for page ${page}`} controls playsInline preload="none" />
               )}
               {matchEvidence[id] && <CheckpointEvidence evidence={matchEvidence[id]} autoOpen={id === evidenceCheckpoint} />}
             </li>
@@ -538,7 +538,7 @@ function App() {
   function assignCue(checkpoint, cue) {
     act('/api/mapmap/assignment', { passage: selection.passage, checkpoint, cue }, (updatedCatalog) => {
       setCatalog(updatedCatalog);
-      setAssignmentMessage(cue ? 'MapMap cue assigned.' : 'MapMap cue removed.');
+      setAssignmentMessage(cue ? 'MapMap scene assigned.' : 'MapMap scene removed.');
     });
   }
 
@@ -636,7 +636,7 @@ function App() {
                     ))}
                   </div>
                   <small>{model?.managed
-                    ? 'Medium includes the current cue and up to two ahead. An unfinished cue stays included while its ending is checked.'
+                    ? 'Medium includes the current checkpoint and up to two ahead. An unfinished checkpoint stays included while its ending is checked.'
                     : 'Changes how much upcoming passage context is included.'}</small>
                 </fieldset>
               </div>

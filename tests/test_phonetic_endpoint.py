@@ -1,6 +1,6 @@
 import unittest
 
-from books_to_life.matching.phonetic_endpoint import phonetic_endpoint_match
+from books_to_life.matching.phonetic_endpoint import phonetic_endpoint_match, singapore_pronunciation_match
 from books_to_life.matching.phone_features import CONSONANTS, VOWELS
 import cmudict
 
@@ -45,6 +45,19 @@ class PhoneticEndpointTests(unittest.TestCase):
         with cmudict.phones_stream() as stream:
             phones = {line.decode('ascii').split()[0] for line in stream}
         self.assertEqual(set(CONSONANTS) | set(VOWELS), phones)
+
+    def test_singapore_variants_change_only_the_expected_phone_in_the_expected_position(self):
+        for reference, heard in [('three', 'tree'), ('then', 'den'), ('ask', 'ass'),
+                                 ('cold', 'coal'), ('sort', 'sought')]:
+            with self.subTest(reference=reference, heard=heard):
+                self.assertTrue(singapore_pronunciation_match(reference, heard))
+                self.assertFalse(singapore_pronunciation_match(heard, reference))
+
+        for reference, heard in [('three', 'tee'), ('ask', 'add'), ('thick', 'sick'),
+                                 ('cart', 'cat'), ('carry', 'cay'), ("can't", 'can'),
+                                 ('cant', 'can'), ('pad', 'pat'), ('ask', 'zzqnotaword')]:
+            with self.subTest(reference=reference, heard=heard):
+                self.assertFalse(singapore_pronunciation_match(reference, heard))
 
 
 if __name__ == '__main__':

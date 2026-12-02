@@ -11,7 +11,7 @@ const stages = [
 const processingSteps = [
   ['Pick up the job', 'The school worker checks the API, downloads the verified scans, and queues the job locally.'],
   ['Extract the passage', 'EasyOCR reads the pages in order and combines the text into one passage.'],
-  ['Suggest checkpoints and effects', 'Qwen via Ollama uses the page text and illustrations to suggest cue phrases, sounds, and lighting.'],
+  ['Suggest checkpoints and effects', 'Qwen via Ollama uses the page text and illustrations to suggest checkpoint phrases, sounds, and lighting.'],
   ['Send the draft for review', 'The worker uploads the passage and checkpoint JSON to private S3. The API checks both files and removes the staged scans.'],
 ];
 
@@ -48,13 +48,13 @@ function DraftReview() {
   return (
     <>
       <h3>Review the draft</h3>
-      <p className="intake-description">Check the extracted text, cue phrase, and suggested effects.</p>
+      <p className="intake-description">Check the extracted text, checkpoint phrase, and suggested effects.</p>
       <div className="intake-extract">
         <span className="intake-label">Page 01 · Extracted text</span>
         <p>“Mila found a tiny silver seed beside the old gate. She carried it carefully into the quiet garden and pressed it into the warm soil.”</p>
       </div>
       <dl className="intake-review">
-        <div className="intake-phrase"><dt>Cue phrase</dt><dd>Mila found a tiny silver seed beside the old gate</dd></div>
+        <div className="intake-phrase"><dt>Checkpoint phrase</dt><dd>Mila found a tiny silver seed beside the old gate</dd></div>
         <div><dt>Sound</dt><dd>Silver seed chime</dd></div>
         <div><dt>Lighting</dt><dd>Warm amber glow</dd></div>
         <div><dt>Opening ambience</dt><dd>Quiet garden</dd></div>
@@ -100,9 +100,9 @@ export function BookIntakeDemo() {
         </section>
         <aside className="intake-card intake-publish" aria-labelledby="intake-publish-title">
           <h3 id="intake-publish-title">Publish to the pod</h3>
-          <p className="intake-description">NLB staff approve the passage, cue phrases, and effects.</p>
+          <p className="intake-description">NLB staff approve the passage, checkpoint phrases, and effects.</p>
           <div className="intake-publish-steps">
-            <div><strong>Save approved revision</strong><span>Save cue phrases, effects, and ambience to DynamoDB.</span></div>
+            <div><strong>Save approved revision</strong><span>Save checkpoint phrases, effects, and ambience to DynamoDB.</span></div>
             <div><strong>Generate book QR code</strong><span>Families scan the code to open the reading experience.</span></div>
           </div>
           <button type="button" disabled>Approve &amp; publish</button>
