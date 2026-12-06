@@ -109,6 +109,60 @@ class WordBoundaryTests(unittest.TestCase):
             exact = [s for s in spans if s.start==0 and s.end==5 and s.score==100]
             self.assertEqual(bool(exact), expected)
 
+    def test_split_continuation_after_exact_prefix_is_not_an_interruption(self):
+        anchor = 'he took the sheep to the riverside'
+        opening = 'once there lived a shepherd in a village he was a kind and good man'
+        first = 'he had a hundred sheep'
+        intro = f'{opening} {first} one day'
+        prefix = f'{intro} he took the sheep to the'
+        book = f'{intro} {anchor} there was a lot of grass there'
+        checkpoints = [
+            dict(id=key, book_id='split', checkpoint_position=i, checkpoint_text=phrase, effect={})
+            for i, (key, phrase) in enumerate([('first', first), ('riverside', anchor)], 1)
+        ]
+        manifest = dict(book_id='split', stability=2, pages=[dict(page=1, text=book)], checkpoints=checkpoints)
+
+        def feed(matcher, text, end, *, completed=False):
+            return matcher.process(text, [dict(start=0, end=end, text=text, completed=completed)])
+
+        for ending, should_fire in (
+            ('river side', True),
+            ('river boat', False),
+            ('please pass the blue notebook river side', False),
+            ('river please pass the blue notebook side', False),
+            ('river repeat side', False),
+            ('river | side', False),
+        ):
+            with self.subTest(ending=ending):
+                matcher = TimelyEvidenceMatcher(manifest)
+                matcher.explain_matches = True
+                snapshots = [
+                    'once there lived a shepherd',
+                    'once there lived a shepherd in a village',
+                    opening, f'{opening} {first}', intro,
+                    f'{intro} he took the sheep', prefix, f'{prefix} river',
+                ]
+                for time, text in enumerate(snapshots, 1):
+                    update = feed(matcher, text, time)
+                    self.assertFalse(update.triggered and update.checkpoint_id == 'riverside')
+                self.assertIsNotNone(matcher._aside_prefix)
+                if ' | ' in ending:
+                    left, right = ending.split(' | ')
+                    first_segment = dict(start=0, end=8, text=f'{prefix} {left}', completed=True)
+                    second_segment = dict(start=8, end=9, text=right, completed=False)
+                    text = f'{prefix} {left} {right}'
+                    updates = [matcher.process(text, [first_segment, second_segment]),
+                               matcher.process(text, [first_segment, dict(second_segment, end=10, completed=True)])]
+                else:
+                    text = f'{prefix} {ending}'
+                    updates = [feed(matcher, text, 9), feed(matcher, text, 10, completed=True)]
+                fired = [update for update in updates if update.triggered and update.checkpoint_id == 'riverside']
+                self.assertEqual(len(fired), int(should_fire))
+                if fired:
+                    self.assertTrue(any(word.heard == 'river side' and word.kind == 'split'
+                                        for word in fired[0].cue_word_evidence))
+                    self.assertEqual(matcher._buffer[-2:], ['river', 'side'])
+
     def test_split_and_join_can_each_combine_with_fuzzy_spelling(self):
         opening = 'we walked along the river'
         prefix = 'the children slowly opened their red'
