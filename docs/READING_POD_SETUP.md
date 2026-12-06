@@ -1,6 +1,6 @@
 # Set up the Reading Pod on Windows
 
-The `first-pipeline` branch contains the operator panel, the calibrated three-wall
+The `main` branch contains the operator panel, the calibrated three-wall
 project, the Sky Garden demo, and the source patch for its MapMap renderer.
 
 ## Prerequisites
@@ -25,12 +25,12 @@ project, the Sky Garden demo, and the source patch for its MapMap renderer.
 Run these commands in PowerShell from a writable folder.
 
 ```powershell
-git clone --branch first-pipeline https://github.com/Kinosaurus/Speech-to-Text.git
+git clone --branch main https://github.com/Kinosaurus/Speech-to-Text.git
 Set-Location Speech-to-Text
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Setup-Reading-Pod.ps1
 ```
 
-In an existing clone, switch to `first-pipeline` and run `git pull --ff-only`
+In an existing clone, switch to `main` and run `git pull --ff-only`
 before setup. Add `-Distro Ubuntu-24.04` if that is the name reported by
 `wsl.exe --list --verbose`. For panel and projection setup on a PC without CUDA,
 add `-SkipRecognition`. Rerun setup after pulling updates to refresh the panel
@@ -65,7 +65,9 @@ same WSL environment at the project root, then select Parakeet NeMo in the panel
 The panel initializes a writable `output/reading-pod/Reading Pod.mmp` from the
 tracked template. Scene and calibration paths are relative to the checkout.
 Saved layouts and scene assignments under `output/` survive setup and pulls. The
-first run seeds the current Sky Garden scene assignments and 250 ms crossfade.
+first run seeds the bundled scene assignments and 250 ms crossfade. On a new
+computer, fit and save the layout for that projector and reapply any custom scene
+assignments in the panel.
 
 ## Load a locally supplied book
 

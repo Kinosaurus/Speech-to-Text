@@ -2,7 +2,7 @@
 setlocal DisableDelayedExpansion
 set "READING_POD_ROOT=%~dp0"
 
-powershell.exe -NoLogo -NoProfile -Command ^
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command ^
     "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';" ^
     "$url = 'http://127.0.0.1:8765/';" ^
     "function Test-ReadingPod {" ^
@@ -13,6 +13,8 @@ powershell.exe -NoLogo -NoProfile -Command ^
     "};" ^
     "if (Test-ReadingPod) { Start-Process $url; exit 0 };" ^
     "$checkout = $env:READING_POD_ROOT;" ^
+    "$runtime = Join-Path $checkout 'output\reading-pod\mapmap-runtime.txt';" ^
+    "if (Test-Path -LiteralPath $runtime -PathType Leaf) { & (Join-Path $checkout 'scripts\reading-pod\Start-Panel.ps1'); exit $LASTEXITCODE };" ^
     "$python = Join-Path $checkout '.venv\Scripts\python.exe';" ^
     "if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw ('Panel Python was not found at ' + $python) };" ^
     "$handoff = Join-Path $env:READING_POD_ROOT 'output\mapmap-other-pc\MapMap-Reading-Pod-Handoff';" ^
