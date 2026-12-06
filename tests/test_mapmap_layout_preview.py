@@ -125,6 +125,29 @@ class MapMapLayoutPreviewTests(unittest.TestCase):
         sessions.cue.wall_layout.assert_called_once_with(pid=7)
         sessions.cue.set_output_layout.assert_not_called()
 
+    def test_wall_endpoint_keeps_bundled_default_after_a_layout_save(self):
+        self.fit()
+        sessions = Sessions({}, {'parakeet-nemo': 9097})
+        sessions.scene_directory = self.project.parent
+        sessions.cue = self.cue
+        with patch('books_to_life.cli.operator_panel.check_mapmap_listener', return_value={'state': 'ready', 'pid': 7}), \
+                patch('books_to_life.cli.operator_panel.detect_output_size', return_value=(1920, 1080)), \
+                patch('books_to_life.runtime.mapmap_cues.ensure_mapmap_closed'), \
+                patch('books_to_life.runtime.mapmap_scenes.ensure_mapmap_closed'):
+            before = sessions.wall_layout()
+            saved = sessions.wall_layout('save', {'revision': before['revision'], 'corners': before['preview_corners']})
+            after = sessions.wall_layout()
+            restored = sessions.wall_layout('save', {'revision': after['revision'], 'corners': after['default_corners']})
+
+        default = before['default_corners']
+        self.assertEqual(default[0], [[90, 84], [356, 138], [90, 636], [356, 582]])
+        self.assertNotEqual(default, [wall['corners'] for wall in before['walls']])
+        self.assertNotEqual(default, before['preview_corners'])
+        self.assertEqual(after['walls'], saved['walls'])
+        self.assertEqual(after['default_corners'], default)
+        self.assertEqual([wall['corners'] for wall in restored['walls']], default)
+        self.assertEqual(restored['updated'], 1)
+
     def test_live_save_updates_all_master_meshes_without_stopping_current_scene(self):
         self.cue.story_project = SimpleNamespace(path=self.project.parent / 'runtime.mmp')
         self.cue.active = object()

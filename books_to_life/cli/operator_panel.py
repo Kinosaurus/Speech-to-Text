@@ -21,6 +21,7 @@ import websocket
 from books_to_life.runtime.audio_runtime import input_devices, microphone_label
 from books_to_life.runtime.mapmap_cues import DEFAULT_FADE_MS, MapMapCue
 from books_to_life.runtime.mapmap_output import detect_output_size
+from books_to_life.runtime.mapmap_scenes import wall_layout_for_editor
 from books_to_life.runtime.mapmap_story import StoryProject
 from books_to_life.runtime.mapmap_application import MapMapApplication
 from books_to_life.runtime.recognition_server import RecognitionServer
@@ -31,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DIST = ROOT / 'operator-panel/dist'
 STORIES = ROOT / 'recordings/library/stories'
 SCENES = ROOT / 'scenes'
+DEFAULT_MAPMAP_TEMPLATE = ROOT / 'pod/mapmap/Reading Pod.mmp'
 MODELS = {
     'parakeet-nemo': ('Parakeet NeMo', 9097, True),
     'nemotron': ('Nemotron · 160 ms', 9097, True),
@@ -467,6 +469,8 @@ class Sessions:
                 if action is None:
                     status = check_mapmap_listener(self.cue.port)
                     layout = self.cue.wall_layout(pid=status.get('pid'))
+                    defaults = wall_layout_for_editor(DEFAULT_MAPMAP_TEMPLATE.read_bytes())
+                    layout['default_corners'] = [wall['corners'] for wall in defaults['walls']]
                     layout['output_size'] = detect_output_size(status.get('pid'))
                     return layout
                 if not isinstance(body, dict) or not isinstance(body.get('revision'), str):

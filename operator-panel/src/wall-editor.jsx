@@ -5,13 +5,14 @@ const perimeter = [0, 1, 3, 2];
 const cornerNames = ['Top left', 'Top right', 'Bottom left', 'Bottom right'];
 const arrowDirections = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-function canvasFor(walls, outputSize) {
-  if (outputSize) return { x: 0, y: 0, width: String(outputSize[0]), height: String(outputSize[1]) };
-  const points = walls.flatMap(({ corners }) => corners);
+function canvasFor(corners, outputSize) {
+  const points = corners.flat();
+  const [outputWidth, outputHeight] = outputSize ?? [1280, 720];
+  const margin = outputSize ? 0 : 64;
   const x = Math.floor(Math.min(0, ...points.map(([left]) => left)));
   const y = Math.floor(Math.min(0, ...points.map(([, top]) => top)));
-  const width = Math.ceil(Math.max(1280, ...points.map(([right]) => right - x + 64)));
-  const height = Math.ceil(Math.max(720, ...points.map(([, bottom]) => bottom - y + 64)));
+  const width = Math.ceil(Math.max(outputWidth, ...points.map(([right]) => right + margin)) - x);
+  const height = Math.ceil(Math.max(outputHeight, ...points.map(([, bottom]) => bottom + margin)) - y);
   return { x, y, width: String(width), height: String(height) };
 }
 
@@ -100,9 +101,10 @@ export function WallEditor({ disabled, project, request }) {
     dialog.current.showModal();
     try {
       const layout = await request(endpoint);
+      const corners = layout.preview_corners ?? layout.walls.map(({ corners }) => corners);
       setSaved(layout);
-      setHistory({ past: [], draft: layout.preview_corners ?? layout.walls.map(({ corners }) => corners), future: [] });
-      setCanvas(canvasFor(layout.walls, layout.output_size));
+      setHistory({ past: [], draft: corners, future: [] });
+      setCanvas(canvasFor(corners, layout.output_size));
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -121,7 +123,7 @@ export function WallEditor({ disabled, project, request }) {
       // Finish a preview before saving so old geometry cannot arrive afterward.
       await preview.current.request?.catch(() => {});
       const result = await request(`${endpoint}/save`, { revision: saved.revision, corners: draft });
-      setSaved({ ...result, output_size: saved.output_size });
+      setSaved({ ...result, default_corners: saved.default_corners, output_size: saved.output_size });
       setHistory((current) => ({ ...current, draft: result.walls.map(({ corners }) => corners) }));
       setMessage(result.live_applied
         ? `Layout saved to all scenes and applied in MapMap. ${result.updated} scenes updated.`
@@ -135,14 +137,13 @@ export function WallEditor({ disabled, project, request }) {
     }
   }
 
-  function reset() {
+  function reset(restored, visibleCorners = restored) {
     finishDrag();
     preview.current.changed = true;
-    const restored = saved.walls.map(({ corners }) => corners);
     setHistory((current) => JSON.stringify(current.draft) === JSON.stringify(restored) ? current : {
       past: [...current.past, current.draft], draft: restored, future: [],
     });
-    setCanvas(canvasFor(saved.walls, saved.output_size));
+    setCanvas(canvasFor(visibleCorners, saved.output_size));
     setError('');
     setMessage('');
     setSkipped([]);
@@ -330,7 +331,9 @@ export function WallEditor({ disabled, project, request }) {
             {!validCanvas && <p role="status">Enter a canvas width and height from 240 to 8192 pixels.</p>}
             <small>Keep MapMap open to preview and save. Saving updates the shared wall layout for all compatible scenes.</small>
             <div className="wall-editor-actions">
-              <button type="button" onClick={reset}>Reset draft</button>
+              <button type="button" onClick={() => reset(saved.walls.map(({ corners }) => corners))}>Reset draft</button>
+              {saved.default_corners && <button type="button" title="Restore the bundled Reading Pod wall layout"
+                onClick={() => reset(saved.default_corners, [...draft, ...saved.default_corners])}>Reset to default</button>}
               <button type="button" disabled={!validCanvas} onClick={() => queuePreview(draft, 0)}>
                 {previewing ? 'Updating preview…' : 'Preview on projector'}
               </button>
