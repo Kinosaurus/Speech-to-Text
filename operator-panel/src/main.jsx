@@ -475,11 +475,11 @@ function App() {
         if (!loaded) {
           const data = await request('/api/catalog', undefined, controller.signal);
           setCatalog(data);
-          setSettings((current) => ({
-            ...current,
-            model: data.default_model ?? current.model,
-            passage: data.mapmap_story || current.passage,
-          }));
+          setSettings((current) => {
+            const preferred = data.mapmap_story || current.passage;
+            const passage = data.passages.find(({ id }) => id === preferred) ?? data.passages[0];
+            return { ...current, model: data.default_model ?? current.model, passage: passage?.id ?? '' };
+          });
           loaded = true;
         }
         setSession(await request('/api/session', undefined, controller.signal));
@@ -592,6 +592,7 @@ function App() {
               <label className="field">
                 <span>Passage</span>
                 <select value={selection.passage} onChange={(event) => change('passage', event.target.value)}>
+                  {catalog && !catalog.passages.length && <option value="">No books available</option>}
                   {catalog?.passages.map((item) => {
                     const playback = passagePlaybackLabel(item);
                     return <option key={item.id} value={item.id}>{item.title}{playback && ` · ${playback}`}</option>;
@@ -599,6 +600,15 @@ function App() {
                 </select>
                 {pending === '/api/mapmap/story' && <small role="status">Loading the story’s projection scenes…</small>}
               </label>
+              {catalog?.book_errors?.length > 0 && (
+                <details className="error-message">
+                  <summary>Could not load {catalog.book_errors.length === 1 ? '1 book' : `${catalog.book_errors.length} books`}</summary>
+                  <ul>
+                    {catalog.book_errors.map(({ path, error }) => <li key={path}><code>{path}</code><br />{error}</li>)}
+                  </ul>
+                  <small>Restart the panel after fixing the files.</small>
+                </details>
+              )}
               <label className="field">
                 <span>Speech model</span>
                 <select value={selection.model} onChange={(event) => change('model', event.target.value)}>

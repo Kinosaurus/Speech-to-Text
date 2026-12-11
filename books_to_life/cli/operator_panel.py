@@ -6,6 +6,7 @@ from functools import partial
 from hashlib import sha256
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
 from os import fstat
 from os.path import normcase, relpath
 from pathlib import Path
@@ -18,6 +19,7 @@ from uuid import uuid4
 
 import websocket
 
+from books_to_life.matching.timely_matcher import TimelyEvidenceMatcher
 from books_to_life.runtime.audio_runtime import input_devices, microphone_label
 from books_to_life.runtime.mapmap_cues import DEFAULT_FADE_MS, MapMapCue
 from books_to_life.runtime.mapmap_output import detect_output_size
@@ -60,19 +62,26 @@ def list_microphones():
         audio.terminate()
 
 
-def load_passages():
+def load_passages(*, book_errors=None):
     passages = {}
     for manifest in sorted(STORIES.glob('*/readers/*/checkpoints.json')):
         story, _, reader, _ = manifest.relative_to(STORIES).parts
         if reader != story and (story, reader) != ('sample', 'demo'):
             continue
-        data = json.loads(manifest.read_text(encoding='utf-8-sig'))
-        passages[story] = (manifest, {
-            'id': story,
-            'title': data['title'],
-            'pages': data.get('pages', []),
-            'checkpoints': sorted(data['checkpoints'], key=lambda item: item['checkpoint_position']),
-        })
+        try:
+            data = json.loads(manifest.read_text(encoding='utf-8-sig'))
+            if not isinstance(data, dict) or not isinstance(data.get('title'), str) or not data['title'].strip():
+                raise ValueError('Book manifest must be an object with a non-empty title.')
+            matcher = TimelyEvidenceMatcher(data)
+            passage = {'id': story, 'title': data['title'], 'pages': data['pages'], 'checkpoints': matcher.checkpoints}
+            # Reject nonfinite numbers and invalid Unicode before serving the catalog.
+            json.dumps(passage, ensure_ascii=False, allow_nan=False).encode('utf-8')
+        except (OSError, ValueError, TypeError, OverflowError, RecursionError) as error:
+            logging.getLogger(__name__).warning('Skipping book manifest %s: %s', manifest, error)
+            if book_errors is not None:
+                book_errors.append({'path': str(manifest), 'error': str(error)})
+            continue
+        passages[story] = (manifest, passage)
     return passages
 
 
@@ -151,17 +160,21 @@ foreach ($listener in $listeners) {{
 
 class Sessions:
     def __init__(self, passages, ports, cue=None, *, assignment_file=None, assignment_defaults=None, scene_directory=SCENES,
-                 story_directory=None, recognition_options=None, mapmap_launcher=None):
+                 story_directory=None, recognition_options=None, mapmap_launcher=None, book_errors=()):
         self.passages = passages
+        self.book_errors = list(book_errors)
         self.preview_files = {}
         for passage, (manifest, data) in passages.items():
             for checkpoint in data['checkpoints']:
                 preview = (checkpoint.get('effect') or {}).get('preview')
                 if not isinstance(preview, str) or not preview:
                     continue
-                path = (manifest.parent / preview).resolve()
-                if path.suffix.lower() == '.mp4' and path.is_relative_to(manifest.parents[2]) and path.is_file():
-                    self.preview_files[cue_preview_url(passage, checkpoint['id'])] = path
+                try:
+                    path = (manifest.parent / preview).resolve()
+                    if path.suffix.lower() == '.mp4' and path.is_relative_to(manifest.parents[2]) and path.is_file():
+                        self.preview_files[cue_preview_url(passage, checkpoint['id'])] = path
+                except (OSError, ValueError, RuntimeError) as error:
+                    logging.getLogger(__name__).warning('Skipping preview in %s: %s', manifest, error)
         self.ports = ports
         self.cue = cue
         self.assignment_file = assignment_file
@@ -374,6 +387,7 @@ class Sessions:
             passages.append({**data, 'checkpoints': checkpoints})
         return {
             'passages': passages,
+            'book_errors': self.book_errors,
             'models': [
                 {'id': key, 'label': name, 'port': self.ports.get(key, port), 'hints': hints, 'managed': key in NEMO_MODELS}
                 for key, (name, port, hints) in MODELS.items()
@@ -398,7 +412,9 @@ class Sessions:
             if self.process is not None:
                 raise ValueError('End the active experience before checking NeMo.')
             nemo = check_nemo(self.ports.get(backend, MODELS[backend][1]), backend)
-        if self.cue:
+        if self.mapmap_application:
+            mapmap = self.mapmap_application.check()
+        elif self.cue:
             mapmap = check_mapmap_listener(self.cue.port)
         else:
             mapmap = {'state': 'unconfigured', 'detail': 'Start the panel with the MapMap bridge to test projection.'}
@@ -831,9 +847,11 @@ def main():
             project_key = sha256(normcase(str(cue.project)).encode()).hexdigest()[:24]
             assignment_file = ROOT / 'output/operator-mapmap' / f'{project_key}.json'
         story_directory = args.mapmap_story_dir.resolve() if args.mapmap_story_dir else None
-        sessions = Sessions(load_passages(), ports, cue, assignment_file=assignment_file, story_directory=story_directory,
+        book_errors = []
+        sessions = Sessions(load_passages(book_errors=book_errors), ports, cue,
+                            assignment_file=assignment_file, story_directory=story_directory,
                             assignment_defaults=args.mapmap_default_assignments,
-                            mapmap_launcher=args.mapmap_launcher,
+                            mapmap_launcher=args.mapmap_launcher, book_errors=book_errors,
                             recognition_options={'distro': args.nemo_distro, 'python': args.nemo_python,
                                                  'model': args.nemo_model, 'nemotron_model': args.nemotron_model})
     except (OSError, ValueError, AttributeError, KeyError, TypeError) as error:

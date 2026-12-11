@@ -50,11 +50,14 @@ class MapMapApplicationTests(unittest.TestCase):
         root = Path(directory.name)
         self.launcher = root / 'Start Reading Pod.ps1'
         self.launcher.touch()
-        self.project = SimpleNamespace(path=root / 'Selected Story.mmp', status_path=root / 'story.status')
+        self.project = SimpleNamespace(path=root / 'Selected Story.mmp', status_path=root / 'story.status', load=Mock())
         self.project.path.write_text(json.dumps({'readingPodRevision': 'chosen-story'}), encoding='utf-8')
-        self.project.status_path.write_text(json.dumps({'pid': 123, 'revision': 'chosen-story'}), encoding='utf-8')
+        self.acknowledge('chosen-story')
         self.ready = {'state': 'ready', 'pid': 123, 'detail': 'Listener found'}
         self.offline = {'state': 'error', 'detail': 'No listener'}
+
+    def acknowledge(self, revision, pid=123):
+        self.project.status_path.write_text(json.dumps({'pid': pid, 'revision': revision}), encoding='utf-8')
 
     def application(self, probe):
         application = MapMapApplication(self.launcher, self.project, 12346, probe)
@@ -70,7 +73,50 @@ class MapMapApplicationTests(unittest.TestCase):
         app = self.application(Mock(return_value=self.ready))
         with patch('books_to_life.runtime.mapmap_application.subprocess.run') as launch:
             app.open()
-            self.assertEqual(self.finish(app)['pid'], 123)
+            state = self.finish(app)
+        self.assertEqual(state['state'], 'ready')
+        self.assertEqual(state['pid'], 123)
+        self.project.load.assert_not_called()
+        launch.assert_not_called()
+
+    def test_listener_without_selected_story_acknowledgement_stays_unready(self):
+        self.acknowledge('other-story')
+        app = self.application(Mock(return_value=self.ready))
+        app.snapshot()
+        state = self.finish(app)
+        self.assertEqual(state['state'], 'error')
+        self.assertIn('Use Open MapMap', state['detail'])
+        self.assertNotIn('pid', state)
+        self.project.load.assert_not_called()
+
+    def test_unmanaged_connection_reports_listener_status(self):
+        app = self.application(Mock(return_value=self.ready))
+        app.state['managed'] = False
+        self.project.status_path.unlink()
+        self.assertEqual(app.check(), self.ready)
+
+    def test_open_loads_selected_story_in_running_mapmap_without_another_launch(self):
+        self.acknowledge('other-story')
+        self.project.load.side_effect = self.acknowledge
+        app = self.application(Mock(return_value=self.ready))
+        with patch('books_to_life.runtime.mapmap_application.subprocess.run') as launch:
+            app.open()
+            state = self.finish(app)
+        self.assertEqual(state['state'], 'ready')
+        self.assertEqual(state['pid'], 123)
+        self.project.load.assert_called_once_with('chosen-story', 123)
+        launch.assert_not_called()
+
+    def test_open_preserves_an_unavailable_running_mapmap(self):
+        self.project.status_path.unlink()
+        self.project.load.side_effect = ValueError('MapMap did not confirm the story load.')
+        app = self.application(Mock(return_value=self.ready))
+        with patch('books_to_life.runtime.mapmap_application.subprocess.run') as launch:
+            app.open()
+            state = self.finish(app)
+        self.assertEqual(state['state'], 'error')
+        self.assertIn('save your work and close it', state['detail'])
+        self.assertFalse(state['busy'])
         launch.assert_not_called()
 
     def test_open_passes_project_and_port_then_waits_for_acknowledgement(self):
@@ -90,7 +136,10 @@ class MapMapApplicationTests(unittest.TestCase):
         app = self.application(Mock())
         self.assertTrue(app._project_loaded(123))
         self.assertFalse(app._project_loaded(456))
-        self.project.status_path.write_text(json.dumps({'pid': 123, 'revision': 'other-story'}), encoding='utf-8')
+        self.acknowledge('other-story')
+        self.assertFalse(app._project_loaded(123))
+        self.project.path.write_text('{}', encoding='utf-8')
+        self.project.status_path.write_text(json.dumps({'pid': 123}), encoding='utf-8')
         self.assertFalse(app._project_loaded(123))
 
     def test_duplicate_clicks_cannot_launch_concurrently(self):

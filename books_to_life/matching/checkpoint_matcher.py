@@ -169,7 +169,7 @@ class CheckpointMatcher:
     ) -> "CheckpointMatcher":
         manifest_path = Path(path)
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
         except FileNotFoundError as error:
             raise ValueError(f"Checkpoint file not found: {manifest_path}") from error
         except json.JSONDecodeError as error:
