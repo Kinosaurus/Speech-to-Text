@@ -110,30 +110,40 @@ class WordBoundaryTests(unittest.TestCase):
             self.assertEqual(bool(exact), expected)
 
     def test_split_continuation_after_exact_prefix_is_not_an_interruption(self):
-        anchor = 'he took the sheep to the riverside'
         opening = 'once there lived a shepherd in a village he was a kind and good man'
         first = 'he had a hundred sheep'
         intro = f'{opening} {first} one day'
-        prefix = f'{intro} he took the sheep to the'
-        book = f'{intro} {anchor} there was a lot of grass there'
-        checkpoints = [
-            dict(id=key, book_id='split', checkpoint_position=i, checkpoint_text=phrase, effect={})
-            for i, (key, phrase) in enumerate([('first', first), ('riverside', anchor)], 1)
-        ]
-        manifest = dict(book_id='split', stability=2, pages=[dict(page=1, text=book)], checkpoints=checkpoints)
+        cue_prefix = 'he took the sheep to the'
+        prefix = f'{intro} {cue_prefix}'
 
         def feed(matcher, text, end, *, completed=False):
             return matcher.process(text, [dict(start=0, end=end, text=text, completed=completed)])
 
-        for ending, should_fire in (
-            ('river side', True),
-            ('river boat', False),
-            ('please pass the blue notebook river side', False),
-            ('river please pass the blue notebook side', False),
-            ('river repeat side', False),
-            ('river | side', False),
+        for suffix, ending, required, should_fire in (
+            ('riverside', 'river side', [], True),
+            ('riverside', 'river boat', [], False),
+            ('riverside', 'please pass the blue notebook river side', [], False),
+            ('riverside', 'river please pass the blue notebook side', [], False),
+            ('riverside', 'river repeat side', [], False),
+            ('riverside', 'river | side', [], False),
+            ('riverside village', 'river side villages', [], True),
+            ('riverside village', 'river side mountain', [], False),
+            ('riverside village', 'please pass the blue notebook river side villages', [], False),
+            ('riverside village', 'river side repeat villages', [], False),
+            ('riverside village', 'river | side villages', [], False),
+            ('riverside slowly', 'river side slow', [], True),
+            ('riverside slowly', 'river side slow', ['slowly'], False),
         ):
-            with self.subTest(ending=ending):
+            with self.subTest(ending=ending, required=required):
+                anchor = f'{cue_prefix} {suffix}'
+                book = f'{intro} {anchor} there was a lot of grass there'
+                checkpoints = [
+                    dict(id='first', book_id='split', checkpoint_position=1, checkpoint_text=first, effect={}),
+                    dict(id='riverside', book_id='split', checkpoint_position=2, checkpoint_text=anchor,
+                         effect={}, required_words=required),
+                ]
+                manifest = dict(book_id='split', stability=2, min_coverage=1,
+                                pages=[dict(page=1, text=book)], checkpoints=checkpoints)
                 matcher = TimelyEvidenceMatcher(manifest)
                 matcher.explain_matches = True
                 snapshots = [
@@ -161,7 +171,7 @@ class WordBoundaryTests(unittest.TestCase):
                 if fired:
                     self.assertTrue(any(word.heard == 'river side' and word.kind == 'split'
                                         for word in fired[0].cue_word_evidence))
-                    self.assertEqual(matcher._buffer[-2:], ['river', 'side'])
+                    self.assertEqual(matcher._buffer, text.split()[-matcher.transcript_words:])
 
     def test_split_and_join_can_each_combine_with_fuzzy_spelling(self):
         opening = 'we walked along the river'

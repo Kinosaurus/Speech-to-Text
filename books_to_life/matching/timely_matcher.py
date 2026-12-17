@@ -7,7 +7,7 @@ from books_to_life.matching.boundary_matcher import BoundaryEvidenceMatcher
 from books_to_life.matching.checkpoint_matcher import fuzz, normalize_text
 from books_to_life.matching.effect_permission import ARTICLES, EffectPermission, similar
 from books_to_life.matching.phonetic_endpoint import pronunciations
-from books_to_life.matching.word_boundaries import exact_boundary_match
+from books_to_life.matching.word_boundaries import contiguous_boundary_match
 
 
 class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
@@ -550,10 +550,11 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             return False, False
         if self._prompt_words.intersection(tail):
             return False, False
-        # An exact spacing change directly after the saved prefix in the same
-        # segment is continuous reading. Leave confirmation and effect permission
-        # to the normal matcher. Later or separate speech still uses the aside checks.
-        if any(exact_boundary_match(suffix, continuation[:width])
+        # Apply the normal word credits to a contiguous split or join directly
+        # after the saved prefix in this segment. The ordinary matcher still
+        # decides whether it has enough evidence to advance or fire the cue.
+        permission = self._effect_permissions[str(self.current_checkpoint['id'])]
+        if any(contiguous_boundary_match(suffix, continuation[:width], permission.boundary_word_credit)
                for width in range(max(1, len(suffix) - 1), min(len(suffix) + 1, len(continuation)) + 1)):
             return False, False
         # Require the entire missing suffix, including its exact last word.

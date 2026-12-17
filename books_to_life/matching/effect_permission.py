@@ -343,16 +343,16 @@ class EffectPermission:
     def supports_split_anchor(self, buffer, *, word_evidence=None):
         return self.word_boundary_score(buffer, word_evidence=word_evidence) is not None
 
-    def word_boundary_score(self, buffer, *, word_evidence=None):
-        def word_credit(word, heard):
-            if heard in PROMPT_WORDS and heard != word:
-                return None
-            if similar(word, heard, 85 if word in self.required else 75):
-                return fuzz.ratio(word, heard) / 100
+    def boundary_word_credit(self, word, heard):
+        if heard in PROMPT_WORDS and heard != word:
             return None
+        if similar(word, heard, 85 if word in self.required else 75):
+            return fuzz.ratio(word, heard) / 100
+        return None
 
+    def word_boundary_score(self, buffer, *, word_evidence=None):
         best = max(((credit, groups) for prefix, credit, groups in
-                    recent_boundary_matches(self.anchor, buffer, word_credit)
+                    recent_boundary_matches(self.anchor, buffer, self.boundary_word_credit)
                     if not PROMPT_WORDS.intersection(prefix) or prefix == self.preceding[-len(prefix):]),
                    key=lambda result: result[0], default=None)
         if best is None:

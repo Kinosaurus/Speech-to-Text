@@ -46,6 +46,11 @@ def exact_boundary_match(reference, heard):
     return (0, False) in paths or (0, True) in paths
 
 
+def contiguous_boundary_match(reference, heard, word_credit):
+    """Cover both sequences with at least one exact split or join."""
+    return (0, True) in _boundary_paths(reference, heard, len(heard), word_credit)
+
+
 def recent_boundary_matches(reference, buffer, word_credit):
     """Yield prefix, credit and groups for recent cues with a spacing change."""
     query = buffer[-(2*len(reference)+3):]
