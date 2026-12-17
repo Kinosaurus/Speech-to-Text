@@ -34,13 +34,47 @@ class BundledMapMapTests(unittest.TestCase):
                  'clouds_arrive': 'clouds-over-golden-hills.mp4',
                  'flower_opens': 'blue-flower-reveal.mp4'},
             )
-            self.assertEqual(len(sessions.mapmap_cues('night_tiger')), 8)
             self.assertEqual(sessions.fade_ms, 250)
 
             data['local_edit'] = True
             project.write_text(json.dumps(data), encoding='utf-8')
             initialize_mapmap_project(bundle / 'Reading Pod.mmp', project)
             self.assertTrue(json.loads(project.read_text(encoding='utf-8'))['local_edit'])
+
+    def test_night_tiger_projects_the_fourteen_sound_cues_on_all_three_walls(self):
+        # Checkpoint IDs can differ from the media names. No private book text is needed.
+        expected = {
+            'sunset': 'sunset', 'page_08': 'cat_on_quilt', 'page_10': 'moving_shadows',
+            'page_12': 'silver_garden', 'page_14': 'moonrise', 'page_17': 'night_tiger_reveal',
+            'cat_greeting': 'cat_greeting', 'tiger_pounce': 'tiger_pounce', 'page_23': 'moth_pounce',
+            'owl': 'owl', 'page_29': 'skyward', 'page_31': 'spell_fades',
+            'page_33': 'cat_purr', 'page_35': 'tiger_dream',
+        }
+        bundle = ROOT / 'pod/mapmap'
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            project = Path(directory) / 'Reading Pod.mmp'
+            initialize_mapmap_project(bundle / project.name, project)
+            sessions = Sessions({}, {}, MapMapCue(None, 12346, project),
+                                assignment_defaults=bundle / 'assignments.json',
+                                story_directory=Path(directory) / 'live')
+            cues = sessions.mapmap_cues('night_tiger')
+            self.assertEqual(set(cues), set(expected))
+            sessions.prepare_story('night_tiger')
+            story = json.loads(sessions.story_project.path.read_text(encoding='utf-8'))
+            sources = {s['id']: s for s in story['sources']}
+            grid = next(s['id'] for s in sources.values() if s['name'] == 'Wall calibration')
+
+            def walls(source_id):
+                return [layer['destination']['vertices'] for layer in story['layers']
+                        if layer['sourceId'] == source_id and layer['visible'] == 'true']
+
+            self.assertEqual(len(walls(grid)), 3)
+            for checkpoint, stem in expected.items():
+                with self.subTest(checkpoint=checkpoint):
+                    cue = cues[checkpoint]
+                    self.assertEqual(Path(sources[cue.source]['uri']), ROOT / 'scenes/Night Tiger' / f'{stem}.mp4')
+                    self.assertFalse(cue.has_audio)  # Keep the separate checkpoint sound enabled.
+                    self.assertEqual(walls(cue.source), walls(grid))
 
 
 class MapMapApplicationTests(unittest.TestCase):

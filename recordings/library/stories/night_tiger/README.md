@@ -25,7 +25,9 @@ Each five-second clip uses simple cut-paper shapes and clear silhouettes. Slow c
 
 For a browser preview, select **The Night Tiger** in the operator panel and click **Test cue** beside a checkpoint. The preview plays the scene and sound together. **Close preview** stops it.
 
-Use the [Reading Pod setup guide](../../../../docs/READING_POD_SETUP.md) to supply your authorized local checkpoint manifest. The OCR-derived manifest stays local. Select **The Night Tiger** and open MapMap from **Preflight**. Import the latest media from the scenes folder with MapMap closed, then use **Edit MapMap cues** to assign the 14 effects; the bundled defaults retain the earlier eight assignments. The last scene holds until another cue fires or you end the experience.
+Use the [Reading Pod setup guide](../../../../docs/READING_POD_SETUP.md) to supply your authorized local checkpoint manifest. The OCR-derived manifest stays local. New projects include all 14 assignments. Select **The Night Tiger** and open MapMap from **Preflight**. The last scene holds until another cue fires or you end the experience.
+
+Older projects may still have eight assignments. Save and close MapMap, then choose **Preflight → Import scenes**. In **Edit MapMap scenes**, match the 14 pages in the table and clear the old assignments on pages 11, 16, 30 and 34. Moonrise belongs on page 14 and Bedtime Purr on page 33.
 
 <details>
 <summary>Image generation direction</summary>

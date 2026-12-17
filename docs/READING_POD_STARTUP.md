@@ -96,7 +96,7 @@ The live match evidence explains support for the current checkpoint, including s
 
 Choose **The Night Tiger** and click **Test checkpoint** beside a media checkpoint. The browser preview plays its scene and sound together. **Close preview** stops it. Playback starts when you click. A browser preview checks the media independently of MapMap projection and speech recognition.
 
-The story has 28 narration checkpoints and eight media effects. Check the OCR-derived words against the physical book. [Night Tiger page and checkpoint list](../recordings/library/stories/night_tiger/README.md)
+The story has 28 narration checkpoints and 14 media effects. Check the OCR-derived words against the physical book. [Night Tiger page and checkpoint list](../recordings/library/stories/night_tiger/README.md)
 
 ## Import scenes and assign them to checkpoints
 

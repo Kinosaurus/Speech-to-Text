@@ -75,7 +75,9 @@ The *Night Tiger* projection clips, audio, previews and scene assignments are
 included. Its print-derived passage and checkpoint wording are supplied separately.
 Place your authorized `checkpoints.json` at
 `recordings/library/stories/night_tiger/readers/night_tiger/checkpoints.json`
-and restart the panel. The import preserves the existing MapMap scene IDs and media paths.
+and restart the panel. New projects include all 14 audiovisual cues. If you have
+an older project or saved assignments, check them against the
+[Night Tiger scene list](../recordings/library/stories/night_tiger/README.md).
 
 For scene import, calibration editing and custom ports, see the
 [operator panel guide](../operator-panel/README.md). Session transcripts and

@@ -4099,6 +4099,1422 @@
           ]
         ]
       },
+      "id": 73,
+      "locked": "false",
+      "name": "Night Tiger - Cat on the Quilt | Left wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            180,
+            0
+          ],
+          [
+            0,
+            300
+          ],
+          [
+            180,
+            300
+          ]
+        ]
+      },
+      "sourceId": 25,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "71",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            356,
+            138
+          ],
+          [
+            924,
+            138
+          ],
+          [
+            356,
+            582
+          ],
+          [
+            924,
+            582
+          ]
+        ]
+      },
+      "id": 74,
+      "locked": "false",
+      "name": "Night Tiger - Cat on the Quilt | Center wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            180,
+            0
+          ],
+          [
+            540,
+            0
+          ],
+          [
+            180,
+            300
+          ],
+          [
+            540,
+            300
+          ]
+        ]
+      },
+      "sourceId": 25,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "72",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            924,
+            138
+          ],
+          [
+            1190,
+            84
+          ],
+          [
+            924,
+            582
+          ],
+          [
+            1190,
+            636
+          ]
+        ]
+      },
+      "id": 75,
+      "locked": "false",
+      "name": "Night Tiger - Cat on the Quilt | Right wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            540,
+            0
+          ],
+          [
+            720,
+            0
+          ],
+          [
+            540,
+            300
+          ],
+          [
+            720,
+            300
+          ]
+        ]
+      },
+      "sourceId": 25,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "73",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            90,
+            84
+          ],
+          [
+            356,
+            138
+          ],
+          [
+            90,
+            636
+          ],
+          [
+            356,
+            582
+          ]
+        ]
+      },
+      "id": 76,
+      "locked": "false",
+      "name": "Night Tiger - Moving Shadows | Left wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            180,
+            0
+          ],
+          [
+            0,
+            300
+          ],
+          [
+            180,
+            300
+          ]
+        ]
+      },
+      "sourceId": 26,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "74",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            356,
+            138
+          ],
+          [
+            924,
+            138
+          ],
+          [
+            356,
+            582
+          ],
+          [
+            924,
+            582
+          ]
+        ]
+      },
+      "id": 77,
+      "locked": "false",
+      "name": "Night Tiger - Moving Shadows | Center wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            180,
+            0
+          ],
+          [
+            540,
+            0
+          ],
+          [
+            180,
+            300
+          ],
+          [
+            540,
+            300
+          ]
+        ]
+      },
+      "sourceId": 26,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "75",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            924,
+            138
+          ],
+          [
+            1190,
+            84
+          ],
+          [
+            924,
+            582
+          ],
+          [
+            1190,
+            636
+          ]
+        ]
+      },
+      "id": 78,
+      "locked": "false",
+      "name": "Night Tiger - Moving Shadows | Right wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            540,
+            0
+          ],
+          [
+            720,
+            0
+          ],
+          [
+            540,
+            300
+          ],
+          [
+            720,
+            300
+          ]
+        ]
+      },
+      "sourceId": 26,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "76",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            90,
+            84
+          ],
+          [
+            356,
+            138
+          ],
+          [
+            90,
+            636
+          ],
+          [
+            356,
+            582
+          ]
+        ]
+      },
+      "id": 79,
+      "locked": "false",
+      "name": "Night Tiger - Silver Garden | Left wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            180,
+            0
+          ],
+          [
+            0,
+            300
+          ],
+          [
+            180,
+            300
+          ]
+        ]
+      },
+      "sourceId": 27,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "77",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            356,
+            138
+          ],
+          [
+            924,
+            138
+          ],
+          [
+            356,
+            582
+          ],
+          [
+            924,
+            582
+          ]
+        ]
+      },
+      "id": 80,
+      "locked": "false",
+      "name": "Night Tiger - Silver Garden | Center wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            180,
+            0
+          ],
+          [
+            540,
+            0
+          ],
+          [
+            180,
+            300
+          ],
+          [
+            540,
+            300
+          ]
+        ]
+      },
+      "sourceId": 27,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "78",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            924,
+            138
+          ],
+          [
+            1190,
+            84
+          ],
+          [
+            924,
+            582
+          ],
+          [
+            1190,
+            636
+          ]
+        ]
+      },
+      "id": 81,
+      "locked": "false",
+      "name": "Night Tiger - Silver Garden | Right wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            540,
+            0
+          ],
+          [
+            720,
+            0
+          ],
+          [
+            540,
+            300
+          ],
+          [
+            720,
+            300
+          ]
+        ]
+      },
+      "sourceId": 27,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "79",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            90,
+            84
+          ],
+          [
+            356,
+            138
+          ],
+          [
+            90,
+            636
+          ],
+          [
+            356,
+            582
+          ]
+        ]
+      },
+      "id": 82,
+      "locked": "false",
+      "name": "Night Tiger - Night Tiger Reveal | Left wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            180,
+            0
+          ],
+          [
+            0,
+            300
+          ],
+          [
+            180,
+            300
+          ]
+        ]
+      },
+      "sourceId": 28,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "80",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            356,
+            138
+          ],
+          [
+            924,
+            138
+          ],
+          [
+            356,
+            582
+          ],
+          [
+            924,
+            582
+          ]
+        ]
+      },
+      "id": 83,
+      "locked": "false",
+      "name": "Night Tiger - Night Tiger Reveal | Center wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            180,
+            0
+          ],
+          [
+            540,
+            0
+          ],
+          [
+            180,
+            300
+          ],
+          [
+            540,
+            300
+          ]
+        ]
+      },
+      "sourceId": 28,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "81",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            924,
+            138
+          ],
+          [
+            1190,
+            84
+          ],
+          [
+            924,
+            582
+          ],
+          [
+            1190,
+            636
+          ]
+        ]
+      },
+      "id": 84,
+      "locked": "false",
+      "name": "Night Tiger - Night Tiger Reveal | Right wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            540,
+            0
+          ],
+          [
+            720,
+            0
+          ],
+          [
+            540,
+            300
+          ],
+          [
+            720,
+            300
+          ]
+        ]
+      },
+      "sourceId": 28,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "82",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            90,
+            84
+          ],
+          [
+            356,
+            138
+          ],
+          [
+            90,
+            636
+          ],
+          [
+            356,
+            582
+          ]
+        ]
+      },
+      "id": 85,
+      "locked": "false",
+      "name": "Night Tiger - Moth Pounce | Left wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            180,
+            0
+          ],
+          [
+            0,
+            300
+          ],
+          [
+            180,
+            300
+          ]
+        ]
+      },
+      "sourceId": 29,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "83",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            356,
+            138
+          ],
+          [
+            924,
+            138
+          ],
+          [
+            356,
+            582
+          ],
+          [
+            924,
+            582
+          ]
+        ]
+      },
+      "id": 86,
+      "locked": "false",
+      "name": "Night Tiger - Moth Pounce | Center wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            180,
+            0
+          ],
+          [
+            540,
+            0
+          ],
+          [
+            180,
+            300
+          ],
+          [
+            540,
+            300
+          ]
+        ]
+      },
+      "sourceId": 29,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "84",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            924,
+            138
+          ],
+          [
+            1190,
+            84
+          ],
+          [
+            924,
+            582
+          ],
+          [
+            1190,
+            636
+          ]
+        ]
+      },
+      "id": 87,
+      "locked": "false",
+      "name": "Night Tiger - Moth Pounce | Right wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            540,
+            0
+          ],
+          [
+            720,
+            0
+          ],
+          [
+            540,
+            300
+          ],
+          [
+            720,
+            300
+          ]
+        ]
+      },
+      "sourceId": 29,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "85",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            90,
+            84
+          ],
+          [
+            356,
+            138
+          ],
+          [
+            90,
+            636
+          ],
+          [
+            356,
+            582
+          ]
+        ]
+      },
+      "id": 88,
+      "locked": "false",
+      "name": "Night Tiger - Skyward | Left wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            180,
+            0
+          ],
+          [
+            0,
+            300
+          ],
+          [
+            180,
+            300
+          ]
+        ]
+      },
+      "sourceId": 30,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "86",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            356,
+            138
+          ],
+          [
+            924,
+            138
+          ],
+          [
+            356,
+            582
+          ],
+          [
+            924,
+            582
+          ]
+        ]
+      },
+      "id": 89,
+      "locked": "false",
+      "name": "Night Tiger - Skyward | Center wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            180,
+            0
+          ],
+          [
+            540,
+            0
+          ],
+          [
+            180,
+            300
+          ],
+          [
+            540,
+            300
+          ]
+        ]
+      },
+      "sourceId": 30,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "87",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            924,
+            138
+          ],
+          [
+            1190,
+            84
+          ],
+          [
+            924,
+            582
+          ],
+          [
+            1190,
+            636
+          ]
+        ]
+      },
+      "id": 90,
+      "locked": "false",
+      "name": "Night Tiger - Skyward | Right wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            540,
+            0
+          ],
+          [
+            720,
+            0
+          ],
+          [
+            540,
+            300
+          ],
+          [
+            720,
+            300
+          ]
+        ]
+      },
+      "sourceId": 30,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "88",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            90,
+            84
+          ],
+          [
+            356,
+            138
+          ],
+          [
+            90,
+            636
+          ],
+          [
+            356,
+            582
+          ]
+        ]
+      },
+      "id": 91,
+      "locked": "false",
+      "name": "Night Tiger - The Spell Fades | Left wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            180,
+            0
+          ],
+          [
+            0,
+            300
+          ],
+          [
+            180,
+            300
+          ]
+        ]
+      },
+      "sourceId": 31,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "89",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            356,
+            138
+          ],
+          [
+            924,
+            138
+          ],
+          [
+            356,
+            582
+          ],
+          [
+            924,
+            582
+          ]
+        ]
+      },
+      "id": 92,
+      "locked": "false",
+      "name": "Night Tiger - The Spell Fades | Center wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            180,
+            0
+          ],
+          [
+            540,
+            0
+          ],
+          [
+            180,
+            300
+          ],
+          [
+            540,
+            300
+          ]
+        ]
+      },
+      "sourceId": 31,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "90",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            924,
+            138
+          ],
+          [
+            1190,
+            84
+          ],
+          [
+            924,
+            582
+          ],
+          [
+            1190,
+            636
+          ]
+        ]
+      },
+      "id": 93,
+      "locked": "false",
+      "name": "Night Tiger - The Spell Fades | Right wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            540,
+            0
+          ],
+          [
+            720,
+            0
+          ],
+          [
+            540,
+            300
+          ],
+          [
+            720,
+            300
+          ]
+        ]
+      },
+      "sourceId": 31,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "91",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            90,
+            84
+          ],
+          [
+            356,
+            138
+          ],
+          [
+            90,
+            636
+          ],
+          [
+            356,
+            582
+          ]
+        ]
+      },
+      "id": 94,
+      "locked": "false",
+      "name": "Night Tiger - Tiger Dream | Left wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            180,
+            0
+          ],
+          [
+            0,
+            300
+          ],
+          [
+            180,
+            300
+          ]
+        ]
+      },
+      "sourceId": 32,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "92",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            356,
+            138
+          ],
+          [
+            924,
+            138
+          ],
+          [
+            356,
+            582
+          ],
+          [
+            924,
+            582
+          ]
+        ]
+      },
+      "id": 95,
+      "locked": "false",
+      "name": "Night Tiger - Tiger Dream | Center wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            180,
+            0
+          ],
+          [
+            540,
+            0
+          ],
+          [
+            180,
+            300
+          ],
+          [
+            540,
+            300
+          ]
+        ]
+      },
+      "sourceId": 32,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "93",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            924,
+            138
+          ],
+          [
+            1190,
+            84
+          ],
+          [
+            924,
+            582
+          ],
+          [
+            1190,
+            636
+          ]
+        ]
+      },
+      "id": 96,
+      "locked": "false",
+      "name": "Night Tiger - Tiger Dream | Right wall",
+      "opacity": "1",
+      "solo": "false",
+      "source": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            540,
+            0
+          ],
+          [
+            720,
+            0
+          ],
+          [
+            540,
+            300
+          ],
+          [
+            720,
+            300
+          ]
+        ]
+      },
+      "sourceId": 32,
+      "visible": "true"
+    },
+    {
+      "className": "TextureLayer",
+      "depth": "94",
+      "destination": {
+        "className": "Mesh",
+        "locked": "false",
+        "nColumns": "2",
+        "nRows": "2",
+        "vertices": [
+          [
+            90,
+            84
+          ],
+          [
+            356,
+            138
+          ],
+          [
+            90,
+            636
+          ],
+          [
+            356,
+            582
+          ]
+        ]
+      },
       "id": 1,
       "locked": "false",
       "name": "Left wall",
@@ -4133,7 +5549,7 @@
     },
     {
       "className": "TextureLayer",
-      "depth": "71",
+      "depth": "95",
       "destination": {
         "className": "Mesh",
         "locked": "false",
@@ -4192,7 +5608,7 @@
     },
     {
       "className": "TextureLayer",
-      "depth": "72",
+      "depth": "96",
       "destination": {
         "className": "Mesh",
         "locked": "false",
@@ -4536,6 +5952,102 @@
       "x": 0,
       "y": 0,
       "volume": "0"
+    },
+    {
+      "className": "Video",
+      "id": 25,
+      "locked": "false",
+      "name": "Night Tiger - Cat on the Quilt",
+      "opacity": "0",
+      "rate": "1",
+      "uri": "../../scenes/Night Tiger/cat_on_quilt.mp4",
+      "volume": "0",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "className": "Video",
+      "id": 26,
+      "locked": "false",
+      "name": "Night Tiger - Moving Shadows",
+      "opacity": "0",
+      "rate": "1",
+      "uri": "../../scenes/Night Tiger/moving_shadows.mp4",
+      "volume": "0",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "className": "Video",
+      "id": 27,
+      "locked": "false",
+      "name": "Night Tiger - Silver Garden",
+      "opacity": "0",
+      "rate": "1",
+      "uri": "../../scenes/Night Tiger/silver_garden.mp4",
+      "volume": "0",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "className": "Video",
+      "id": 28,
+      "locked": "false",
+      "name": "Night Tiger - Night Tiger Reveal",
+      "opacity": "0",
+      "rate": "1",
+      "uri": "../../scenes/Night Tiger/night_tiger_reveal.mp4",
+      "volume": "0",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "className": "Video",
+      "id": 29,
+      "locked": "false",
+      "name": "Night Tiger - Moth Pounce",
+      "opacity": "0",
+      "rate": "1",
+      "uri": "../../scenes/Night Tiger/moth_pounce.mp4",
+      "volume": "0",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "className": "Video",
+      "id": 30,
+      "locked": "false",
+      "name": "Night Tiger - Skyward",
+      "opacity": "0",
+      "rate": "1",
+      "uri": "../../scenes/Night Tiger/skyward.mp4",
+      "volume": "0",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "className": "Video",
+      "id": 31,
+      "locked": "false",
+      "name": "Night Tiger - The Spell Fades",
+      "opacity": "0",
+      "rate": "1",
+      "uri": "../../scenes/Night Tiger/spell_fades.mp4",
+      "volume": "0",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "className": "Video",
+      "id": 32,
+      "locked": "false",
+      "name": "Night Tiger - Tiger Dream",
+      "opacity": "0",
+      "rate": "1",
+      "uri": "../../scenes/Night Tiger/tiger_dream.mp4",
+      "volume": "0",
+      "x": 0,
+      "y": 0
     }
   ],
   "version": "1.0.0-alpha.1"

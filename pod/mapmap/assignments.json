@@ -9,13 +9,19 @@
     },
     "night_tiger": {
       "sunset": "4",
-      "moonrise": "5",
-      "into_garden": "6",
+      "page_08": "25",
+      "page_10": "26",
+      "page_12": "27",
+      "page_14": "5",
+      "page_17": "28",
       "cat_greeting": "7",
       "tiger_pounce": "8",
+      "page_23": "29",
       "owl": "9",
-      "cold_wind": "10",
-      "cat_purr": "11"
+      "page_29": "30",
+      "page_31": "31",
+      "page_33": "11",
+      "page_35": "32"
     },
     "fat_cat": {
       "fat_cat_on_mat": "13",
