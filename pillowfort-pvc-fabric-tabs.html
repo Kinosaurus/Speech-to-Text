@@ -1,0 +1,233 @@
+<div id="pillowfort-pvc-tabs">
+  <style>
+    #pillowfort-pvc-tabs { display: grid; gap: calc(var(--font-size-base, 14px) * .65); }
+    #pillowfort-pvc-tabs canvas { display: block; width: 100%; height: clamp(269px, 50vw, 373px); }
+    #pillowfort-pvc-tabs .part-key { display: flex; flex-wrap: wrap; gap: .5em 1.15em; }
+    #pillowfort-pvc-tabs .part-key span { display: inline-flex; align-items: center; gap: .42em; }
+    #pillowfort-pvc-tabs .part-key i { display: inline-block; width: .86em; height: .58em; border-radius: 3px; }
+    #pillowfort-pvc-tabs .color-sample { position: absolute; visibility: hidden; }
+    #pillowfort-pvc-tabs .caption { min-height: 2.7em; }
+  </style>
+  <h2>Two fabric tabs on one PVC wrap</h2>
+  <div class="viz-controls">
+    <button type="button" class="btn btn-primary" data-action>Attach both tabs</button>
+    <button type="button" class="btn" data-view>Look down the pipe</button>
+  </div>
+  <div class="part-key">
+    <span><i style="background:var(--viz-series-2,var(--orange))" aria-hidden="true"></i>Outside fabric</span>
+    <span><i style="background:var(--viz-series-1,var(--blue))" aria-hidden="true"></i>Inside fabric</span>
+    <span><i style="background:var(--muted-foreground)" aria-hidden="true"></i>Shared wrap</span>
+  </div>
+  <canvas role="img" aria-label="One 50 mm PVC post with a wrap and two fabric tabs lined up with separate patches."></canvas>
+  <p class="caption" aria-live="polite">The two tabs are pulled away to show their matching patches on the same soft wrap.</p>
+  <span class="color-sample" aria-hidden="true"></span>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('pillowfort-pvc-tabs');
+  const canvas = root.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const action = root.querySelector('[data-action]');
+  const view = root.querySelector('[data-view]');
+  const caption = root.querySelector('.caption');
+  const sample = root.querySelector('.color-sample');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const stages = [
+    'The two tabs are pulled away to show their matching patches on the same soft wrap.',
+    'Each tab folds inward to its patch. The broad fabric faces line up with the outer edges of the pipe.',
+    'The inside tab peels off. The outside fabric and the wrap stay in position.'
+  ];
+  const prompts = ['Attach both tabs','Peel off inside tab','Show both tabs loose'];
+  const offsets = [[1,1],[0,0],[0,1]];
+  let step = 0;
+  let end = false;
+  let loose = [...offsets[step]];
+  let busy = false;
+
+  const rgb = x => { sample.style.color=x; return getComputedStyle(sample).color; };
+  const polar = (r, theta, z=0) => [r*Math.cos(theta*Math.PI/180),r*Math.sin(theta*Math.PI/180),z];
+  const directions = [-1,1];
+  const fabricX = 37;
+  const pipeRadius = 25;
+  const padRadius = 26.6;
+  const padAngle = 45;
+  function draw() {
+    const {width:w,height:h} = canvas.getBoundingClientRect();
+    if (!w || !h) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const px = Math.round(w*dpr), py = Math.round(h*dpr);
+    if (canvas.width!==px || canvas.height!==py) {
+      canvas.width=px;
+      canvas.height=py;
+    }
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    const fg='var(--foreground)', bg='var(--background)';
+    const base=['var(--viz-series-2,var(--orange))','var(--viz-series-1,var(--blue))'];
+    const tint=(a,n,b=bg)=>rgb('color-mix(in srgb,'+a+' '+n+'%,'+b+')');
+    const ink=rgb(fg);
+    const edge=tint(fg,59);
+    const guide=tint(fg,33);
+    const pipe=tint(fg,13);
+    const shade=tint(fg,27);
+    const wrap=tint(fg,45);
+    const wrapDark=tint(fg,55);
+    const hues=base.map(rgb);
+    const cloth=base.map(x=>tint(x,23));
+    const worn=base.map(x=>tint(x,65));
+    const k=end?Math.min(w/180,h/113):Math.min(w/178,h/177);
+    const yaw=-1.03, pitch=.42;
+    const toScreen = end
+      ? ([x,y])=>[w*.33+x*k,h*.49+y*k,0]
+      : ([x,y,z])=>{
+          const a=x*Math.cos(yaw)+y*Math.sin(yaw);
+          const b=-x*Math.sin(yaw)+y*Math.cos(yaw);
+          return [w*.38+a*k,h*.47+(b*Math.sin(pitch)-z*Math.cos(pitch))*k,
+            b*Math.cos(pitch)+z*Math.sin(pitch)];
+        };
+    function path(points,stroke,weight=1,fill) {
+      ctx.beginPath();
+      points.forEach(([x,y],i)=>i===0?ctx.moveTo(x,y):ctx.lineTo(x,y));
+      if (fill) {
+        ctx.closePath();
+        ctx.fillStyle=fill;
+        ctx.fill();
+      }
+      ctx.lineWidth=weight;
+      ctx.strokeStyle=stroke;
+      ctx.stroke();
+    }
+    function ellipse(x,y,r,color,outline,sz=1) {
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,Math.PI*2);
+      if(color) { ctx.fillStyle=color;ctx.fill(); }
+      if(outline) {ctx.lineWidth=sz;ctx.strokeStyle=outline;ctx.stroke();}
+    }
+    function label(s,vertex,x,y,c,under=false) {
+      ctx.font='500 '+Math.max(12,parseFloat(getComputedStyle(root).fontSize))+'px system-ui';
+      ctx.textBaseline='alphabetic';
+      const wide=ctx.measureText(s).width;
+      const left=Math.max(5,Math.min(w-wide-5,x-wide/2));
+      const a=toScreen(vertex);
+      path([[left+wide/2,y+(under?-16:4)],a],c,1.1);
+      ellipse(a[0],a[1],2.9,c);
+      ctx.fillStyle=ink;
+      ctx.fillText(s,left,y);
+    }
+    const displacement = i => [loose[i]*(i===0?10:-22),directions[i]*loose[i]*24,0];
+    const translate = (p,i) => p.map((val,j)=>val+displacement(i)[j]);
+    const clothPoint=(i,x,z)=>translate([x,directions[i]*pipeRadius,z],i);
+
+    if(end) {
+      const center=toScreen([0,0,0]);
+      for(const direction of directions) {
+        ctx.setLineDash([5,5]);
+        path([[-34,direction*25,0],[103,direction*25,0]].map(toScreen),guide,1);
+        ctx.setLineDash([]);
+      }
+      ellipse(center[0],center[1],pipeRadius*k,pipe,edge);
+      ellipse(center[0],center[1],22*k,rgb(bg),edge);
+      ellipse(center[0],center[1],25.9*k,null,wrap,3);
+      directions.forEach((sign,i)=>{
+        const pad=Array.from({length:10},(_,j)=>polar(padRadius,sign*(32+j*26/9)));
+        path(pad.map(toScreen),hues[i],6);
+        const ribbon=[polar(27.5,sign*41),polar(27.5,sign*53),
+          [31,sign*25,0],[fabricX,sign*25,0]].map(p=>translate(p,i));
+        path(ribbon.map(toScreen),worn[i],5.5);
+        path([clothPoint(i,fabricX,0),clothPoint(i,96,0)].map(toScreen),hues[i],3);
+      });
+      label('Outside patch',polar(padRadius,-45),w*.42,22,hues[0]);
+      label('Inside patch',polar(padRadius,45),w*.42,h-15,hues[1],true);
+      if(w>420) {
+        label('Fabric alignment',clothPoint(0,81,0),w*.82,h*.23,guide);
+      }
+      return;
+    }
+
+    const polys=[];
+    function surface(points, fill, stroke=edge, weight=.6) {
+      const p=points.map(toScreen);
+      polys.push({p,fill,stroke,weight,depth:p.reduce((a,v)=>a+v[2],0)/p.length});
+    }
+    function skin(r,zA,zB,palette) {
+      for(let a=0;a<360;a+=12) {
+        surface([polar(r,a,zA),polar(r,a+12,zA),polar(r,a+12,zB),polar(r,a,zB)],
+          a>130 && a<278 ? palette[1] : palette[0],edge,0.20);
+      }
+    }
+    skin(25,-58,68,[pipe,shade]);
+    skin(22,54,68,[shade,pipe]);
+    skin(25.85,-12.5,12.5,[wrap,wrapDark]);
+    for(let a=0;a<360;a+=12) {
+      surface([polar(22,a,68),polar(22,a+12,68),polar(25,a+12,68),polar(25,a,68)],pipe,edge,.6);
+    }
+    // One closure for the cuff itself, positioned on the opposite side of the pipe.
+    surface([polar(26.3,107,-11),polar(26.3,135,-11),polar(26.3,135,11),polar(26.3,107,11)],wrapDark);
+    directions.forEach((sign,i)=>{
+      for (const [a,b] of [[32,41],[41,49],[49,58]]) {
+        surface([polar(padRadius,sign*a,-8),polar(padRadius,sign*b,-8),
+          polar(padRadius,sign*b,8),polar(padRadius,sign*a,8)],hues[i],hues[i]);
+      }
+      const point=(p,z)=>translate([p[0],p[1],z],i);
+      const bends=[polar(27.5,sign*40),polar(27.5,sign*53),[30,sign*25,0],[fabricX,sign*25,0]];
+      for(let j=0;j<bends.length-1;j++) {
+        surface([point(bends[j],-8),point(bends[j+1],-8),point(bends[j+1],8),point(bends[j],8)],
+          worn[i],hues[i],.85);
+      }
+      surface([clothPoint(i,fabricX,-35),clothPoint(i,97,-35),clothPoint(i,97,42),clothPoint(i,fabricX,42)],cloth[i],hues[i],1.25);
+    });
+    polys.sort((a,b)=>a.depth-b.depth);
+    for(const face of polys) path(face.p,face.stroke,face.weight,face.fill);
+    if(!busy) {
+      label('Outside tab',translate(polar(27.6,-45),0),w*.72,25,hues[0]);
+      label('Inside tab',translate(polar(27.6,45),1),w*.23,h-17,hues[1],true);
+      if(w>420) label('One wrap cuff',polar(26.1,20,9),w*.60,h*.21,edge);
+    }
+  }
+
+  function update() {
+    action.textContent=prompts[step];
+    view.textContent=end?'Back to 3D':'Look down the pipe';
+    action.disabled=busy;
+    view.disabled=busy;
+    caption.textContent=stages[step];
+    canvas.setAttribute('aria-label',(end?'End view. ':'3D view. ')+stages[step]);
+    draw();
+  }
+  function change(next) {
+    const from=[...loose];
+    const target=offsets[next];
+    if(reduced.matches) {
+      loose=[...target];
+      step=next;
+      update();
+      return;
+    }
+    busy=true;
+    update();
+    let start;
+    function move(now) {
+      start ??= now;
+      const u=Math.min(1,(now-start)/680);
+      const amount=u*u*(3-2*u);
+      loose=from.map((x,i)=>x+(target[i]-x)*amount);
+      if(u<1) {
+        draw();
+        requestAnimationFrame(move);
+      } else {
+        step=next;
+        busy=false;
+        update();
+      }
+    }
+    requestAnimationFrame(move);
+  }
+  view.addEventListener('click',()=>{end=!end;update();});
+  action.addEventListener('click',()=>{if(!busy) change((step+1)%offsets.length);});
+  new ResizeObserver(draw).observe(canvas);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+  update();
+})();
+</script>
