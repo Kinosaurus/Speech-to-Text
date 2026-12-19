@@ -1,0 +1,457 @@
+{
+  "source": "281126_PILLOWFORT_Size_Variation.3dm",
+  "nodes_mm": [
+    [
+      103819.11474230778,
+      -25850.903182100916,
+      61.23910353888118
+    ],
+    [
+      103844.85978353006,
+      -24771.072946310614,
+      61.23903937953173
+    ],
+    [
+      103094.77337287007,
+      -23992.088230736583,
+      62.06978146920801
+    ],
+    [
+      102014.156205283,
+      -23974.967486244994,
+      62.069748583590126
+    ],
+    [
+      101235.79778851291,
+      -24721.590891047155,
+      62.0696863945052
+    ],
+    [
+      101213.35699050568,
+      -25799.914882488756,
+      62.069756939041326
+    ],
+    [
+      101959.98015627808,
+      -26578.27340233041,
+      62.069722200861406
+    ],
+    [
+      103038.30486083777,
+      -26600.714547779575,
+      62.06985024958658
+    ],
+    [
+      103554.95906307844,
+      -25739.101900118843,
+      1624.9494016808794
+    ],
+    [
+      103572.74413075365,
+      -24879.506780536674,
+      1624.9501958717733
+    ],
+    [
+      102977.4943504871,
+      -24259.105943679242,
+      1624.9498218005851
+    ],
+    [
+      102117.89911077615,
+      -24241.32211745315,
+      1624.9502923185642
+    ],
+    [
+      101497.49786428791,
+      -24836.57225941642,
+      1624.949760666122
+    ],
+    [
+      101479.7122374478,
+      -25696.16730411314,
+      1624.9498872982276
+    ],
+    [
+      102074.96318593345,
+      -26316.56744508396,
+      1624.949737976684
+    ],
+    [
+      102934.55838780514,
+      -26334.351767235228,
+      1624.9492112635612
+    ],
+    [
+      103012.94614219618,
+      -25795.121494328254,
+      2132.8979745041697
+    ],
+    [
+      103229.09429735795,
+      -25302.37972771233,
+      2132.8983156903273
+    ],
+    [
+      103033.51340568268,
+      -24801.11902836948,
+      2132.898097742793
+    ],
+    [
+      102540.77143408461,
+      -24584.971131579954,
+      2132.8980298492984
+    ],
+    [
+      102039.5109880243,
+      -24780.552341519156,
+      2132.8979193603054
+    ],
+    [
+      101823.36312579885,
+      -25273.29430783165,
+      2132.8981489996836
+    ],
+    [
+      102018.94429223854,
+      -25774.554639515394,
+      2132.897865745796
+    ],
+    [
+      102511.68573443966,
+      -25990.702027940337,
+      2132.8975757682847
+    ],
+    [
+      102526.22876261917,
+      -25287.837012872762,
+      2436.1983284903404
+    ]
+  ],
+  "edges": [
+    [
+      0,
+      8
+    ],
+    [
+      1,
+      9
+    ],
+    [
+      2,
+      10
+    ],
+    [
+      3,
+      11
+    ],
+    [
+      4,
+      12
+    ],
+    [
+      5,
+      13
+    ],
+    [
+      6,
+      14
+    ],
+    [
+      7,
+      15
+    ],
+    [
+      8,
+      9
+    ],
+    [
+      9,
+      10
+    ],
+    [
+      10,
+      11
+    ],
+    [
+      11,
+      12
+    ],
+    [
+      12,
+      13
+    ],
+    [
+      13,
+      14
+    ],
+    [
+      14,
+      15
+    ],
+    [
+      15,
+      8
+    ],
+    [
+      16,
+      15
+    ],
+    [
+      16,
+      8
+    ],
+    [
+      17,
+      8
+    ],
+    [
+      17,
+      9
+    ],
+    [
+      18,
+      9
+    ],
+    [
+      18,
+      10
+    ],
+    [
+      19,
+      10
+    ],
+    [
+      19,
+      11
+    ],
+    [
+      20,
+      11
+    ],
+    [
+      20,
+      12
+    ],
+    [
+      21,
+      12
+    ],
+    [
+      21,
+      13
+    ],
+    [
+      22,
+      13
+    ],
+    [
+      22,
+      14
+    ],
+    [
+      23,
+      14
+    ],
+    [
+      23,
+      15
+    ],
+    [
+      16,
+      17
+    ],
+    [
+      17,
+      18
+    ],
+    [
+      18,
+      19
+    ],
+    [
+      19,
+      20
+    ],
+    [
+      20,
+      21
+    ],
+    [
+      21,
+      22
+    ],
+    [
+      22,
+      23
+    ],
+    [
+      23,
+      16
+    ],
+    [
+      16,
+      24
+    ],
+    [
+      17,
+      24
+    ],
+    [
+      18,
+      24
+    ],
+    [
+      19,
+      24
+    ],
+    [
+      20,
+      24
+    ],
+    [
+      21,
+      24
+    ],
+    [
+      22,
+      24
+    ],
+    [
+      23,
+      24
+    ]
+  ],
+  "node_source": [
+    {
+      "object": "35eb977a-5f92-4715-b958-47686c3248a4",
+      "model_table_index": 306,
+      "polyline_vertex_or_line_endpoint_index": 0
+    },
+    {
+      "object": "98f42b84-387d-4692-b6f2-74c7a891c007",
+      "model_table_index": 323,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "1a87c3d4-567a-442e-9196-1ce1009c6f76",
+      "model_table_index": 322,
+      "polyline_vertex_or_line_endpoint_index": 0
+    },
+    {
+      "object": "116bf1c6-0158-411b-8898-cbe8c69c447d",
+      "model_table_index": 326,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "20d008aa-2490-4f0e-8142-75c7be6e8d78",
+      "model_table_index": 312,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "d3f61a33-3139-49a7-82f4-7086ed50bc0a",
+      "model_table_index": 315,
+      "polyline_vertex_or_line_endpoint_index": 0
+    },
+    {
+      "object": "fd34142e-c553-41f3-acda-c9c13d086b71",
+      "model_table_index": 316,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "ede9180b-a152-4a16-8441-3eebff89bb99",
+      "model_table_index": 329,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "bd075d04-f8cf-41de-b5a2-b7d5db542128",
+      "model_table_index": 304,
+      "polyline_vertex_or_line_endpoint_index": 0
+    },
+    {
+      "object": "98f42b84-387d-4692-b6f2-74c7a891c007",
+      "model_table_index": 323,
+      "polyline_vertex_or_line_endpoint_index": 0
+    },
+    {
+      "object": "1a87c3d4-567a-442e-9196-1ce1009c6f76",
+      "model_table_index": 322,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "116bf1c6-0158-411b-8898-cbe8c69c447d",
+      "model_table_index": 326,
+      "polyline_vertex_or_line_endpoint_index": 2
+    },
+    {
+      "object": "20d008aa-2490-4f0e-8142-75c7be6e8d78",
+      "model_table_index": 312,
+      "polyline_vertex_or_line_endpoint_index": 0
+    },
+    {
+      "object": "d3f61a33-3139-49a7-82f4-7086ed50bc0a",
+      "model_table_index": 315,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "fd34142e-c553-41f3-acda-c9c13d086b71",
+      "model_table_index": 316,
+      "polyline_vertex_or_line_endpoint_index": 0
+    },
+    {
+      "object": "ede9180b-a152-4a16-8441-3eebff89bb99",
+      "model_table_index": 329,
+      "polyline_vertex_or_line_endpoint_index": 2
+    },
+    {
+      "object": "9e59603b-ebc7-48b3-8ea2-dcf7e2018ab5",
+      "model_table_index": 295,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "12063b61-d463-43da-81d7-6ec5de553458",
+      "model_table_index": 294,
+      "polyline_vertex_or_line_endpoint_index": 7
+    },
+    {
+      "object": "12063b61-d463-43da-81d7-6ec5de553458",
+      "model_table_index": 294,
+      "polyline_vertex_or_line_endpoint_index": 6
+    },
+    {
+      "object": "12063b61-d463-43da-81d7-6ec5de553458",
+      "model_table_index": 294,
+      "polyline_vertex_or_line_endpoint_index": 5
+    },
+    {
+      "object": "12063b61-d463-43da-81d7-6ec5de553458",
+      "model_table_index": 294,
+      "polyline_vertex_or_line_endpoint_index": 4
+    },
+    {
+      "object": "12063b61-d463-43da-81d7-6ec5de553458",
+      "model_table_index": 294,
+      "polyline_vertex_or_line_endpoint_index": 3
+    },
+    {
+      "object": "12063b61-d463-43da-81d7-6ec5de553458",
+      "model_table_index": 294,
+      "polyline_vertex_or_line_endpoint_index": 2
+    },
+    {
+      "object": "12063b61-d463-43da-81d7-6ec5de553458",
+      "model_table_index": 294,
+      "polyline_vertex_or_line_endpoint_index": 1
+    },
+    {
+      "object": "48913cb0-5a3c-48af-b554-30e2131d1b1c",
+      "model_table_index": 267,
+      "polyline_vertex_or_line_endpoint_index": 1
+    }
+  ],
+  "entrance_feet_source_order": [
+    0,
+    1
+  ],
+  "entrance_angular_index_from_negative_pi_ccw": 3,
+  "notes": "All 25 coordinates taken from the compact variant on the Pod - MultiPipe centrelines layer. Reassembled 48-member structural topology uses matching joint-center endpoints for split/edited Rhino curves. Entrance is the east bay between the two unpaneled/asymmetrically adjusted east-side posts."
+}

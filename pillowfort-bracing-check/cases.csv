@@ -1,0 +1,290 @@
+Case,Peak displacement (mm),Loaded point displacement (mm),Peak PVC nominal normal stress (MPa),Peak stress pipe,Peak bending moment (N m),Peak pipe compression (N),Peak cable tension (N),Peak uplift demand at one foot (N),Peak shear demand at one foot (N)
+held_fixed_bare30_entrance_x_pos,17.917,17.649,3.357,Post 1,16.257,49.992,0.0,23.356,19.879
+held_fixed_bare30_entrance_x_neg,17.917,17.649,3.357,Post 1,16.257,50.008,0.0,23.069,19.879
+held_fixed_bare30_entrance_y_pos,11.709,11.709,2.664,"Eave rail, bay 1",12.946,34.111,0.0,40.737,15.575
+held_fixed_bare30_entrance_y_neg,11.709,11.709,2.664,"Eave rail, bay 1",12.946,42.137,0.0,24.664,15.575
+held_fixed_bare30_right_post_x_pos,10.889,10.889,6.01,Post 2,29.332,26.374,0.0,20.987,61.634
+held_fixed_bare30_right_post_x_neg,10.889,10.889,6.01,Post 2,29.332,36.634,0.0,26.285,61.634
+held_fixed_bare30_right_post_y_pos,9.305,9.305,5.48,Post 2,26.47,57.644,0.0,36.006,51.492
+held_fixed_bare30_right_post_y_neg,9.305,9.305,5.48,Post 2,26.47,37.011,0.0,49.854,51.492
+held_fixed_bare30_rear_x_pos,17.898,17.631,3.351,Post 6,16.235,50.067,0.0,23.497,19.819
+held_fixed_bare30_rear_x_neg,17.898,17.631,3.351,Post 6,16.235,49.933,0.0,24.26,19.819
+held_fixed_bare30_rear_y_pos,11.678,11.678,2.663,"Eave rail, bay 5",12.935,42.33,0.0,25.153,15.52
+held_fixed_bare30_rear_y_neg,11.678,11.678,2.663,"Eave rail, bay 5",12.935,34.086,0.0,40.92,15.52
+held_fixed_bare30_crown_x_pos,8.845,7.641,1.615,Post 1,7.792,38.956,0.0,29.231,14.695
+held_fixed_bare30_crown_x_neg,8.845,7.641,1.615,Post 1,7.792,39.074,0.0,29.497,14.695
+held_fixed_bare30_crown_y_pos,8.844,7.632,1.616,Post 4,7.799,39.019,0.0,29.421,14.677
+held_fixed_bare30_crown_y_neg,8.844,7.632,1.616,Post 4,7.799,38.876,0.0,28.958,14.677
+held_fixed_bare30_entrance_z_neg,2.641,2.641,2.606,"Eave rail, bay 1",12.719,54.796,0.0,10.537,9.387
+held_pinned_bare30_entrance_x_pos,60.373,59.309,6.188,Post 1,30.202,58.452,0.0,34.258,19.185
+held_pinned_bare30_entrance_x_neg,60.373,59.309,6.188,Post 1,30.202,57.813,0.0,33.631,19.185
+held_pinned_bare30_entrance_y_pos,34.377,34.377,3.362,Post 3,16.045,42.363,0.0,46.169,16.017
+held_pinned_bare30_entrance_y_neg,34.377,34.377,3.362,Post 3,16.045,51.672,0.0,36.079,16.017
+held_pinned_bare30_right_post_x_pos,43.142,42.117,7.646,Post 2,37.187,37.535,0.0,28.847,45.275
+held_pinned_bare30_right_post_x_neg,43.142,42.117,7.646,Post 2,37.187,53.919,0.0,37.346,45.275
+held_pinned_bare30_right_post_y_pos,30.939,30.921,6.899,Post 2,33.031,77.608,0.0,56.573,31.427
+held_pinned_bare30_right_post_y_neg,30.939,30.921,6.899,Post 2,33.031,58.041,0.0,66.455,31.427
+held_pinned_bare30_rear_x_pos,60.359,59.294,6.179,Post 6,30.175,57.245,0.0,34.74,18.864
+held_pinned_bare30_rear_x_neg,60.359,59.294,6.179,Post 6,30.175,56.469,0.0,37.019,18.864
+held_pinned_bare30_rear_y_pos,34.279,34.279,3.352,Post 4,16.013,51.234,0.0,37.49,16.44
+held_pinned_bare30_rear_y_neg,34.279,34.279,3.352,Post 4,16.013,42.513,0.0,46.61,16.44
+held_pinned_bare30_crown_x_pos,28.5,24.456,2.873,Post 1,13.931,52.544,0.0,39.59,15.7
+held_pinned_bare30_crown_x_neg,28.5,24.456,2.873,Post 1,13.931,52.79,0.0,40.291,15.7
+held_pinned_bare30_crown_y_pos,28.489,24.418,2.876,Post 4,13.947,52.693,0.0,40.062,15.662
+held_pinned_bare30_crown_y_neg,28.489,24.418,2.876,Post 4,13.947,52.237,0.0,38.759,15.662
+held_pinned_bare30_entrance_z_neg,6.351,6.351,2.645,"Eave rail, bay 1",12.867,53.031,0.0,11.801,8.735
+held_fixed_bare_entrance_x_pos,15.159,14.932,2.839,Post 1,16.254,49.992,0.0,23.358,19.876
+held_fixed_bare_entrance_x_neg,15.159,14.932,2.839,Post 1,16.254,50.008,0.0,23.071,19.876
+held_fixed_bare_entrance_y_pos,9.904,9.904,2.254,"Eave rail, bay 1",12.943,34.186,0.0,40.806,15.587
+held_fixed_bare_entrance_y_neg,9.904,9.904,2.254,"Eave rail, bay 1",12.943,42.209,0.0,24.666,15.587
+held_fixed_bare_right_post_x_pos,9.213,9.213,5.084,Post 2,29.33,26.436,0.0,21.044,61.627
+held_fixed_bare_right_post_x_neg,9.213,9.213,5.084,Post 2,29.33,36.659,0.0,26.345,61.627
+held_fixed_bare_right_post_y_pos,7.871,7.871,4.634,Post 2,26.464,57.782,0.0,36.106,51.461
+held_fixed_bare_right_post_y_neg,7.871,7.871,4.634,Post 2,26.464,37.113,0.0,49.988,51.461
+held_fixed_bare_rear_x_pos,15.143,14.917,2.834,Post 6,16.232,50.067,0.0,23.5,19.816
+held_fixed_bare_rear_x_neg,15.143,14.917,2.834,Post 6,16.232,49.933,0.0,24.265,19.816
+held_fixed_bare_rear_y_pos,9.879,9.879,2.252,"Eave rail, bay 5",12.933,42.401,0.0,25.156,15.532
+held_fixed_bare_rear_y_neg,9.879,9.879,2.252,"Eave rail, bay 5",12.933,34.16,0.0,40.989,15.532
+held_fixed_bare_crown_x_pos,7.483,6.463,1.366,Post 1,7.791,38.997,0.0,29.232,14.696
+held_fixed_bare_crown_x_neg,7.483,6.463,1.366,Post 1,7.791,39.116,0.0,29.499,14.696
+held_fixed_bare_crown_y_pos,7.483,6.455,1.367,Post 4,7.798,39.06,0.0,29.423,14.678
+held_fixed_bare_crown_y_neg,7.483,6.455,1.367,Post 4,7.798,38.917,0.0,28.959,14.678
+held_fixed_bare_entrance_z_neg,2.232,2.232,2.205,"Eave rail, bay 1",12.717,54.822,0.0,10.58,9.393
+held_fixed_snug_entrance_x_pos,1.778,1.548,0.541,Post 1,1.892,124.387,101.654,115.129,56.967
+held_fixed_snug_entrance_x_neg,1.777,1.55,0.541,Post 2,1.891,124.437,101.504,115.332,57.137
+held_fixed_snug_entrance_y_pos,1.776,1.776,2.297,"Eave rail, bay 1",12.885,49.949,50.078,38.308,27.172
+held_fixed_snug_entrance_y_neg,1.808,1.808,2.304,"Eave rail, bay 1",12.923,72.389,47.954,47.071,27.255
+held_fixed_snug_right_post_x_pos,5.769,5.769,3.872,Post 2,22.21,76.598,49.978,70.308,70.865
+held_fixed_snug_right_post_x_neg,5.774,5.774,3.957,Post 2,22.222,76.679,51.368,73.437,50.141
+held_fixed_snug_right_post_y_pos,5.612,5.612,3.846,Post 2,21.838,62.155,37.052,43.854,57.878
+held_fixed_snug_right_post_y_neg,5.62,5.62,3.8,Post 2,21.855,62.999,34.411,28.007,49.235
+held_fixed_snug_rear_x_pos,4.853,4.821,1.045,Post 7,5.323,205.827,148.817,244.137,93.739
+held_fixed_snug_rear_x_neg,4.839,4.808,1.042,Post 4,5.306,204.507,148.948,244.704,94.716
+held_fixed_snug_rear_y_pos,1.934,1.934,2.293,"Eave rail, bay 5",12.962,88.359,52.974,47.507,26.048
+held_fixed_snug_rear_y_neg,1.877,1.877,2.29,"Eave rail, bay 5",12.944,46.852,55.01,88.726,35.472
+held_fixed_snug_crown_x_pos,2.856,1.889,0.56,Post 3,3.068,142.325,83.575,169.642,60.992
+held_fixed_snug_crown_x_neg,2.851,1.887,0.559,Post 8,3.058,141.591,83.765,169.933,61.688
+held_fixed_snug_crown_y_pos,0.51,0.447,0.18,Post 7,0.519,53.496,46.73,48.527,23.621
+held_fixed_snug_crown_y_neg,0.493,0.462,0.167,Post 2,0.482,48.74,47.757,53.533,27.878
+held_fixed_snug_entrance_z_neg,1.262,1.262,2.185,"Eave rail, bay 1",12.662,56.667,9.811,7.197,9.783
+held_fixed_slack2_entrance_x_pos,5.331,5.31,1.16,Post 1,5.766,89.813,67.263,87.523,43.646
+held_fixed_slack2_entrance_x_neg,5.339,5.314,1.159,Post 2,5.767,89.304,67.141,88.173,44.08
+held_fixed_slack2_entrance_y_pos,5.294,5.294,2.277,"Eave rail, bay 1",12.95,46.935,46.339,81.648,35.119
+held_fixed_slack2_entrance_y_neg,5.361,5.361,2.281,"Eave rail, bay 1",12.978,82.57,45.981,46.251,30.667
+held_fixed_slack2_right_post_x_pos,7.661,7.661,4.539,Post 2,26.127,47.23,21.886,42.743,64.718
+held_fixed_slack2_right_post_x_neg,7.667,7.667,4.575,Post 2,26.139,46.376,21.555,46.757,56.379
+held_fixed_slack2_right_post_y_pos,7.152,7.152,4.386,Post 2,25.001,59.757,21.484,56.291,49.279
+held_fixed_slack2_right_post_y_neg,7.175,7.175,4.394,Post 2,25.05,56.903,20.982,51.314,49.411
+held_fixed_slack2_rear_x_pos,12.41,12.312,2.334,Post 6,13.299,61.64,35.223,58.898,31.38
+held_fixed_slack2_rear_x_neg,12.41,12.307,2.332,Post 6,13.289,60.582,35.637,59.784,31.839
+held_fixed_slack2_rear_y_pos,5.354,5.354,2.28,"Eave rail, bay 5",12.972,82.232,45.893,46.023,30.604
+held_fixed_slack2_rear_y_neg,5.284,5.284,2.276,"Eave rail, bay 5",12.945,46.844,46.234,81.654,34.893
+held_fixed_slack2_crown_x_pos,7.46,5.662,1.382,Post 6,7.898,41.159,13.931,40.534,19.138
+held_fixed_slack2_crown_x_neg,7.458,5.662,1.381,Post 5,7.891,41.068,13.687,40.583,19.197
+held_fixed_slack2_crown_y_pos,3.894,3.366,0.766,Post 7,3.974,44.591,36.236,43.861,25.936
+held_fixed_slack2_crown_y_neg,3.898,3.364,0.766,Post 3,3.973,44.514,36.307,44.172,25.96
+held_fixed_slack2_entrance_z_neg,2.232,2.232,2.205,"Eave rail, bay 1",12.717,54.822,0.0,10.58,9.393
+held_fixed_snug_weight_entrance_x_pos,1.886,1.604,0.624,Post 1,2.165,161.974,99.979,75.163,51.894
+held_fixed_snug_weight_entrance_x_neg,1.899,1.614,0.629,Post 2,2.182,162.695,100.373,75.943,52.222
+held_fixed_snug_weight_entrance_y_pos,1.83,1.83,2.278,"Eave rail, bay 1",12.901,89.421,50.324,0.63,24.309
+held_fixed_snug_weight_entrance_y_neg,1.859,1.859,2.323,"Eave rail, bay 1",12.914,112.189,48.271,8.593,24.077
+held_fixed_snug_weight_right_post_x_pos,5.784,5.784,3.847,Post 2,22.176,114.185,48.694,30.343,70.675
+held_fixed_snug_weight_right_post_x_neg,5.817,5.817,4.055,Post 2,22.377,109.159,50.238,34.048,49.602
+held_fixed_snug_weight_right_post_y_pos,5.664,5.664,3.963,Post 2,22.097,95.795,37.598,6.894,52.11
+held_fixed_snug_weight_right_post_y_neg,5.618,5.618,3.773,Post 2,21.698,102.536,34.432,0.0,54.926
+held_fixed_snug_weight_rear_x_pos,4.96,4.927,1.154,Post 7,5.494,242.318,147.101,202.271,86.862
+held_fixed_snug_weight_rear_x_neg,4.96,4.929,1.153,Post 4,5.498,241.638,147.551,203.608,87.967
+held_fixed_snug_weight_rear_y_pos,1.983,1.983,2.313,"Eave rail, bay 5",12.953,127.831,53.22,7.504,24.142
+held_fixed_snug_weight_rear_y_neg,1.928,1.928,2.271,"Eave rail, bay 5",12.959,85.316,55.328,50.247,31.479
+held_fixed_snug_weight_crown_x_pos,2.964,1.96,0.674,Post 7,3.291,178.816,81.9,127.776,53.816
+held_fixed_snug_weight_crown_x_neg,2.973,1.967,0.675,Post 4,3.3,178.722,82.634,128.837,54.698
+held_fixed_snug_weight_crown_y_pos,0.561,0.494,0.269,Post 7,0.947,92.968,46.976,8.524,21.466
+held_fixed_snug_weight_crown_y_neg,0.551,0.507,0.287,Post 2,0.859,87.204,48.074,15.055,24.505
+held_fixed_snug_weight_entrance_z_neg,1.344,1.344,2.255,"Eave rail, bay 1",12.936,96.085,9.065,0.0,15.51
+held_fixed_slack2_weight_entrance_x_pos,5.376,5.354,1.229,Post 1,5.936,128.25,66.535,48.403,40.149
+held_fixed_slack2_weight_entrance_x_neg,5.393,5.369,1.232,Post 2,5.95,128.234,67.194,49.526,40.8
+held_fixed_slack2_weight_entrance_y_pos,5.341,5.341,2.259,"Eave rail, bay 1",12.968,85.892,46.113,42.756,30.833
+held_fixed_slack2_weight_entrance_y_neg,5.398,5.398,2.3,"Eave rail, bay 1",12.964,121.364,45.478,7.167,27.202
+held_fixed_slack2_weight_right_post_x_pos,7.673,7.673,4.529,Post 2,26.092,85.668,21.58,3.623,66.012
+held_fixed_slack2_weight_right_post_x_neg,7.705,7.705,4.672,Post 2,26.279,79.527,21.179,8.11,55.178
+held_fixed_slack2_weight_right_post_y_pos,7.196,7.196,4.501,Post 2,25.243,93.223,21.13,17.215,43.878
+held_fixed_slack2_weight_right_post_y_neg,7.161,7.161,4.29,Post 2,24.872,95.576,20.396,12.487,55.08
+held_fixed_slack2_weight_rear_x_pos,12.43,12.33,2.381,Post 6,13.412,100.26,34.929,19.836,26.98
+held_fixed_slack2_weight_rear_x_neg,12.475,12.37,2.386,Post 5,13.463,99.033,35.187,20.573,26.493
+held_fixed_slack2_weight_rear_y_pos,5.394,5.394,2.3,"Eave rail, bay 5",12.959,121.396,45.717,7.13,27.314
+held_fixed_slack2_weight_rear_y_neg,5.328,5.328,2.258,"Eave rail, bay 5",12.963,85.5,45.681,42.571,30.616
+held_fixed_slack2_weight_crown_x_pos,7.439,5.673,1.452,Post 5,7.999,80.211,13.202,1.148,21.179
+held_fixed_slack2_weight_crown_x_neg,7.473,5.693,1.458,Post 6,8.041,80.398,13.312,1.48,20.988
+held_fixed_slack2_weight_crown_y_pos,3.933,3.404,0.851,Post 7,4.236,83.441,35.971,4.969,22.471
+held_fixed_slack2_weight_crown_y_neg,3.935,3.4,0.85,Post 3,4.247,83.308,35.804,5.089,22.4
+held_fixed_slack2_weight_entrance_z_neg,2.287,2.287,2.273,"Eave rail, bay 1",12.989,94.1,0.0,0.0,15.517
+held_pinned_bare_entrance_x_pos,51.082,50.182,5.235,Post 1,30.2,58.526,0.0,34.255,19.19
+held_pinned_bare_entrance_x_neg,51.082,50.182,5.235,Post 1,30.2,57.885,0.0,33.628,19.19
+held_pinned_bare_entrance_y_pos,29.084,29.084,2.842,Post 3,16.045,42.444,0.0,46.231,16.019
+held_pinned_bare_entrance_y_neg,29.084,29.084,2.842,Post 3,16.045,51.704,0.0,36.077,16.019
+held_pinned_bare_right_post_x_pos,36.503,35.636,6.468,Post 2,37.185,37.621,0.0,28.927,45.27
+held_pinned_bare_right_post_x_neg,36.503,35.636,6.468,Post 2,37.185,53.954,0.0,37.43,45.27
+held_pinned_bare_right_post_y_pos,26.179,26.159,5.834,Post 2,33.027,77.792,0.0,56.71,31.394
+held_pinned_bare_right_post_y_neg,26.179,26.159,5.834,Post 2,33.027,58.181,0.0,66.635,31.394
+held_pinned_bare_rear_x_pos,51.071,50.169,5.227,Post 6,30.173,57.315,0.0,34.74,18.868
+held_pinned_bare_rear_x_neg,51.071,50.169,5.227,Post 6,30.173,56.535,0.0,37.024,18.868
+held_pinned_bare_rear_y_pos,29.001,29.001,2.834,Post 4,16.013,51.263,0.0,37.491,16.442
+held_pinned_bare_rear_y_neg,29.001,29.001,2.834,Post 4,16.013,42.595,0.0,46.671,16.442
+held_pinned_bare_crown_x_pos,24.113,20.689,2.43,Post 1,13.93,52.602,0.0,39.592,15.701
+held_pinned_bare_crown_x_neg,24.113,20.689,2.43,Post 1,13.93,52.849,0.0,40.295,15.701
+held_pinned_bare_crown_y_pos,24.103,20.656,2.432,Post 3,13.946,52.752,0.0,40.064,15.664
+held_pinned_bare_crown_y_neg,24.103,20.656,2.432,Post 3,13.946,52.294,0.0,38.759,15.664
+held_pinned_bare_entrance_z_neg,5.372,5.372,2.237,"Eave rail, bay 1",12.865,53.053,0.0,11.839,8.74
+held_pinned_snug_entrance_x_pos,2.38,1.826,0.469,Post 1,1.407,139.397,116.824,138.395,64.057
+held_pinned_snug_entrance_x_neg,2.377,1.827,0.47,Post 2,1.406,139.56,116.739,138.546,64.386
+held_pinned_snug_entrance_y_pos,1.82,1.82,2.316,"Eave rail, bay 1",12.981,52.558,52.431,39.395,27.955
+held_pinned_snug_entrance_y_neg,1.853,1.853,2.323,"Eave rail, bay 1",13.023,74.858,50.194,49.479,28.122
+held_pinned_snug_right_post_x_pos,10.677,10.677,4.738,Post 2,26.984,121.337,80.346,109.854,68.551
+held_pinned_snug_right_post_x_neg,10.69,10.69,4.874,Post 2,26.995,120.79,83.271,115.112,47.906
+held_pinned_snug_right_post_y_pos,10.314,10.314,4.794,Post 2,26.826,92.914,58.063,70.625,40.03
+held_pinned_snug_right_post_y_neg,10.339,10.339,4.729,Post 2,26.838,97.593,54.88,45.607,29.719
+held_pinned_snug_rear_x_pos,6.325,6.278,0.93,Post 7,3.865,266.563,191.254,314.188,117.608
+held_pinned_snug_rear_x_neg,6.301,6.257,0.927,Post 4,3.849,264.703,191.19,314.68,118.778
+held_pinned_snug_rear_y_pos,1.988,1.988,2.312,"Eave rail, bay 5",13.066,92.0,55.753,49.132,26.896
+held_pinned_snug_rear_y_neg,1.925,1.925,2.309,"Eave rail, bay 5",13.045,48.254,57.514,91.987,36.624
+held_pinned_snug_crown_x_pos,3.749,2.433,0.514,Post 3,2.242,179.489,103.097,212.381,75.055
+held_pinned_snug_crown_x_neg,3.738,2.427,0.511,Post 8,2.233,178.448,103.369,212.646,75.898
+held_pinned_snug_crown_y_pos,0.533,0.464,0.15,Post 7,0.313,55.73,48.911,49.662,24.264
+held_pinned_snug_crown_y_neg,0.514,0.478,0.133,Post 2,0.267,49.807,49.815,55.566,28.661
+held_pinned_snug_entrance_z_neg,1.285,1.285,2.205,"Eave rail, bay 1",12.762,56.908,10.117,7.598,9.138
+held_pinned_slack2_entrance_x_pos,8.2,6.566,0.89,Post 1,4.809,112.011,89.412,109.23,53.084
+held_pinned_slack2_entrance_x_neg,8.18,6.566,0.889,Post 2,4.801,111.767,89.326,109.778,53.466
+held_pinned_slack2_entrance_y_pos,5.589,5.589,2.306,"Eave rail, bay 1",13.063,71.486,73.057,107.017,46.529
+held_pinned_slack2_entrance_y_neg,5.676,5.676,2.314,"Eave rail, bay 1",13.109,108.046,72.877,71.118,41.96
+held_pinned_slack2_right_post_x_pos,13.878,13.878,4.96,Post 2,28.298,101.651,61.826,92.606,60.792
+held_pinned_slack2_right_post_x_neg,13.889,13.889,5.06,Post 2,28.306,99.174,61.784,99.841,39.769
+held_pinned_slack2_right_post_y_pos,12.898,12.898,4.976,Post 2,27.863,94.977,72.681,121.41,48.462
+held_pinned_slack2_right_post_y_neg,12.969,12.969,4.981,Post 2,27.906,122.661,72.135,81.217,40.699
+held_pinned_slack2_rear_x_pos,17.711,17.586,1.881,Post 6,10.537,197.172,140.94,234.428,89.759
+held_pinned_slack2_rear_x_neg,17.675,17.555,1.876,Post 5,10.51,193.204,141.871,237.499,91.44
+held_pinned_slack2_rear_y_pos,5.668,5.668,2.313,"Eave rail, bay 5",13.102,107.784,72.948,71.067,41.986
+held_pinned_slack2_rear_y_neg,5.579,5.579,2.306,"Eave rail, bay 5",13.057,71.623,72.954,106.839,46.28
+held_pinned_slack2_crown_x_pos,15.137,9.743,1.547,Post 6,8.915,110.097,63.035,132.622,47.772
+held_pinned_slack2_crown_x_neg,15.12,9.732,1.546,Post 6,8.894,106.949,64.411,135.466,49.195
+held_pinned_slack2_crown_y_pos,4.171,3.583,0.525,Post 7,2.327,68.105,62.038,67.611,36.748
+held_pinned_slack2_crown_y_neg,4.176,3.581,0.526,Post 3,2.334,68.11,62.052,67.764,36.738
+held_pinned_slack2_entrance_z_neg,4.116,4.116,2.23,"Eave rail, bay 1",12.84,54.504,4.219,15.295,9.401
+held_pinned_snug_weight_entrance_x_pos,2.521,1.895,0.517,Post 3,1.78,177.671,115.865,98.102,58.596
+held_pinned_snug_weight_entrance_x_neg,2.539,1.908,0.517,Post 8,1.793,178.664,116.471,99.297,59.171
+held_pinned_snug_weight_entrance_y_pos,1.876,1.876,2.298,"Eave rail, bay 1",12.998,92.214,52.847,1.657,25.025
+held_pinned_snug_weight_entrance_y_neg,1.905,1.905,2.342,"Eave rail, bay 1",13.014,114.926,50.795,11.268,24.902
+held_pinned_snug_weight_right_post_x_pos,10.693,10.693,4.666,Post 2,26.933,159.611,79.387,70.395,66.555
+held_pinned_snug_weight_right_post_x_neg,10.779,10.779,4.953,Post 2,27.09,154.114,83.003,76.35,43.473
+held_pinned_snug_weight_right_post_y_pos,10.424,10.424,4.887,Post 2,27.006,126.642,58.916,33.845,35.089
+held_pinned_snug_weight_right_post_y_neg,10.303,10.303,4.642,Post 2,26.689,137.256,55.039,7.068,32.324
+held_pinned_snug_weight_rear_x_pos,6.465,6.418,0.928,Post 7,4.054,304.444,190.483,273.895,111.027
+held_pinned_snug_weight_rear_x_neg,6.462,6.417,0.927,Post 4,4.054,303.452,190.888,275.431,112.419
+held_pinned_snug_weight_rear_y_pos,2.039,2.039,2.331,"Eave rail, bay 5",13.056,131.656,56.169,9.164,24.949
+held_pinned_snug_weight_rear_y_neg,1.979,1.979,2.292,"Eave rail, bay 5",13.061,87.58,58.115,53.776,32.584
+held_pinned_snug_weight_crown_x_pos,3.89,2.524,0.659,Post 3,2.481,217.37,102.139,172.088,68.173
+held_pinned_snug_weight_crown_x_neg,3.899,2.532,0.658,Post 8,2.487,217.197,103.102,173.397,69.294
+held_pinned_snug_weight_crown_y_pos,0.586,0.513,0.257,Post 7,0.813,95.387,49.327,9.693,22.075
+held_pinned_snug_weight_crown_y_neg,0.571,0.525,0.272,Post 2,0.751,88.477,50.417,17.355,25.258
+held_pinned_snug_weight_entrance_z_neg,1.366,1.366,2.271,"Eave rail, bay 1",13.026,96.415,9.589,0.0,15.224
+held_pinned_slack2_weight_entrance_x_pos,8.133,6.604,0.948,Post 3,4.953,150.666,88.862,70.363,49.076
+held_pinned_slack2_weight_entrance_x_neg,8.239,6.632,0.952,Post 8,5.017,150.951,89.667,71.413,49.714
+held_pinned_slack2_weight_entrance_y_pos,5.639,5.639,2.289,"Eave rail, bay 1",13.081,110.936,73.196,68.381,42.208
+held_pinned_slack2_weight_entrance_y_neg,5.718,5.718,2.332,"Eave rail, bay 1",13.096,147.088,72.646,32.323,38.194
+held_pinned_slack2_weight_right_post_x_pos,13.874,13.874,4.887,Post 2,28.24,140.306,61.783,53.739,59.644
+held_pinned_slack2_weight_right_post_x_neg,13.966,13.966,5.138,Post 2,28.396,132.579,61.617,61.476,35.675
+held_pinned_slack2_weight_right_post_y_pos,13.0,13.0,5.069,Post 2,28.039,128.505,72.634,82.658,43.873
+held_pinned_slack2_weight_right_post_y_neg,12.928,12.928,4.891,Post 2,27.753,161.336,71.544,41.908,36.882
+held_pinned_slack2_weight_rear_x_pos,17.852,17.725,1.926,Post 6,10.71,235.052,140.169,194.135,83.268
+held_pinned_slack2_weight_rear_x_neg,17.835,17.715,1.923,Post 5,10.711,231.953,141.569,198.25,85.152
+held_pinned_slack2_weight_rear_y_pos,5.71,5.71,2.331,"Eave rail, bay 5",13.089,147.307,73.087,32.431,38.399
+held_pinned_slack2_weight_rear_y_neg,5.628,5.628,2.288,"Eave rail, bay 5",13.075,110.537,72.543,68.043,41.896
+held_pinned_slack2_weight_crown_x_pos,15.277,9.833,1.637,Post 5,9.125,147.978,62.076,92.328,40.963
+held_pinned_slack2_weight_crown_x_neg,15.281,9.836,1.638,Post 6,9.132,145.698,64.143,96.216,42.671
+held_pinned_slack2_weight_crown_y_pos,4.213,3.622,0.615,Post 4,2.806,107.417,62.177,28.974,33.034
+held_pinned_slack2_weight_crown_y_neg,4.219,3.622,0.616,Post 8,2.82,107.094,61.821,28.969,32.879
+held_pinned_slack2_weight_entrance_z_neg,4.186,4.186,2.296,"Eave rail, bay 1",13.103,93.81,4.358,0.0,15.819
+flex_pinned_bare_entrance_x_pos,466.595,458.464,5.256,Post 1,30.303,50.064,0.0,34.63,19.162
+flex_pinned_bare_entrance_x_neg,466.595,458.464,5.256,Post 1,30.303,49.936,0.0,34.117,19.162
+flex_pinned_bare_entrance_y_pos,260.439,260.439,3.587,"Eave rail, bay 1",20.751,37.848,0.0,38.383,15.89
+flex_pinned_bare_entrance_y_neg,260.439,260.439,3.587,"Eave rail, bay 1",20.751,39.681,0.0,35.659,15.89
+flex_pinned_bare_right_post_x_pos,244.232,145.765,7.949,Post 2,45.987,23.383,0.0,18.038,57.204
+flex_pinned_bare_right_post_x_neg,244.232,145.765,7.949,Post 2,45.987,27.307,0.0,18.007,57.204
+flex_pinned_bare_right_post_y_pos,178.341,100.628,7.372,Post 2,42.421,34.751,0.0,29.131,49.657
+flex_pinned_bare_right_post_y_neg,178.341,100.628,7.372,Post 2,42.421,30.464,0.0,26.364,49.657
+flex_pinned_bare_rear_x_pos,466.722,458.563,5.249,Post 6,30.274,50.091,0.0,34.857,18.959
+flex_pinned_bare_rear_x_neg,466.722,458.563,5.249,Post 6,30.274,49.909,0.0,36.214,18.959
+flex_pinned_bare_rear_y_pos,259.772,259.772,3.584,"Eave rail, bay 5",20.729,40.167,0.0,36.626,16.223
+flex_pinned_bare_rear_y_neg,259.772,259.772,3.584,"Eave rail, bay 5",20.729,38.893,0.0,38.854,16.223
+flex_pinned_bare_crown_x_pos,223.521,190.964,2.45,Post 1,14.041,43.574,0.0,39.297,15.519
+flex_pinned_bare_crown_x_neg,223.521,190.964,2.45,Post 1,14.041,43.743,0.0,39.739,15.519
+flex_pinned_bare_crown_y_pos,223.438,190.664,2.452,Post 3,14.057,43.696,0.0,39.662,15.513
+flex_pinned_bare_crown_y_neg,223.438,190.664,2.452,Post 3,14.057,43.427,0.0,38.796,15.513
+flex_pinned_bare_entrance_z_neg,44.897,44.897,3.579,"Eave rail, bay 1",20.733,49.871,0.0,6.916,7.805
+flex_pinned_snug_entrance_x_pos,2.785,2.021,0.316,Post 1,0.179,157.153,125.299,160.186,69.251
+flex_pinned_snug_entrance_x_neg,2.781,2.022,0.316,Post 2,0.179,157.365,125.239,160.31,69.676
+flex_pinned_snug_entrance_y_pos,3.447,3.447,3.634,"Eave rail, bay 1",20.685,52.777,54.574,34.266,28.271
+flex_pinned_snug_entrance_y_neg,3.468,3.468,3.635,"Eave rail, bay 1",20.688,69.655,52.211,49.661,28.903
+flex_pinned_snug_right_post_x_pos,18.697,18.697,6.64,Post 2,38.221,83.965,65.167,82.991,70.583
+flex_pinned_snug_right_post_x_neg,18.7,18.7,6.747,Post 2,38.222,87.536,65.62,82.675,44.461
+flex_pinned_snug_right_post_y_pos,18.188,18.188,6.596,Post 2,37.794,46.359,46.249,44.643,53.968
+flex_pinned_snug_right_post_y_neg,18.198,18.198,6.554,Post 2,37.795,64.46,45.007,41.062,45.679
+flex_pinned_snug_rear_x_pos,7.265,7.209,0.616,Post 3,0.483,311.636,215.259,362.618,132.958
+flex_pinned_snug_rear_x_neg,7.235,7.182,0.611,Post 8,0.481,309.455,215.114,362.912,134.248
+flex_pinned_snug_rear_y_pos,3.587,3.587,3.619,"Eave rail, bay 5",20.691,86.966,57.644,48.318,27.536
+flex_pinned_snug_rear_y_neg,3.53,3.53,3.618,"Eave rail, bay 5",20.689,47.543,58.631,86.473,36.28
+flex_pinned_snug_crown_x_pos,4.323,2.782,0.409,Post 3,0.282,207.512,114.32,242.181,84.315
+flex_pinned_snug_crown_x_neg,4.307,2.775,0.407,Post 8,0.281,206.282,114.626,242.354,85.246
+flex_pinned_snug_crown_y_pos,0.535,0.472,0.112,Post 7,0.034,57.562,49.758,50.176,24.535
+flex_pinned_snug_crown_y_neg,0.517,0.485,0.097,Post 2,0.029,49.83,50.484,57.303,29.054
+flex_pinned_snug_entrance_z_neg,2.934,2.934,3.571,"Eave rail, bay 1",20.628,53.852,9.181,4.201,8.086
+flex_pinned_slack2_entrance_x_pos,15.756,8.208,0.374,Post 1,1.014,151.546,119.997,149.285,66.418
+flex_pinned_slack2_entrance_x_neg,15.74,8.205,0.376,Post 2,1.013,153.163,121.254,151.789,67.581
+flex_pinned_slack2_entrance_y_pos,7.297,7.297,3.62,"Eave rail, bay 1",20.69,81.945,84.846,111.509,50.851
+flex_pinned_slack2_entrance_y_neg,7.369,7.369,3.621,"Eave rail, bay 1",20.694,113.12,84.685,80.501,47.004
+flex_pinned_slack2_right_post_x_pos,21.958,21.958,6.672,Post 2,38.415,78.358,59.865,73.235,69.058
+flex_pinned_slack2_right_post_x_neg,21.957,21.957,6.772,Post 2,38.415,83.334,61.635,74.154,44.746
+flex_pinned_slack2_right_post_y_pos,20.114,20.114,6.624,Post 2,37.905,58.078,61.961,85.369,41.462
+flex_pinned_slack2_right_post_y_neg,20.141,20.141,6.624,Post 2,37.908,87.284,61.934,57.373,41.38
+flex_pinned_slack2_rear_x_pos,20.24,20.091,0.691,Post 3,1.318,303.373,208.751,351.717,129.204
+flex_pinned_slack2_rear_x_neg,20.189,20.048,0.682,Post 8,1.314,298.84,209.564,354.391,131.234
+flex_pinned_slack2_rear_y_pos,7.376,7.376,3.621,"Eave rail, bay 5",20.693,113.225,84.909,80.877,47.145
+flex_pinned_slack2_rear_y_neg,7.299,7.299,3.62,"Eave rail, bay 5",20.69,82.005,84.761,111.266,50.784
+flex_pinned_slack2_crown_x_pos,17.298,11.053,0.484,Post 3,1.117,199.248,109.019,231.28,80.576
+flex_pinned_slack2_crown_x_neg,17.267,11.037,0.477,Post 8,1.114,195.667,110.64,233.833,82.319
+flex_pinned_slack2_crown_y_pos,4.332,3.721,0.195,Post 7,0.266,80.287,73.369,79.22,41.86
+flex_pinned_slack2_crown_y_neg,4.338,3.722,0.194,Post 3,0.266,80.341,73.229,78.87,41.751
+flex_pinned_slack2_entrance_z_neg,5.097,5.097,3.569,"Eave rail, bay 1",20.637,55.217,13.794,18.707,10.104
+flex_pinned_snug_weight_entrance_x_pos,2.946,2.105,0.428,Post 1,0.645,195.788,124.785,120.738,63.961
+flex_pinned_snug_weight_entrance_x_neg,2.964,2.119,0.432,Post 2,0.645,196.896,125.455,122.036,64.676
+flex_pinned_snug_weight_entrance_y_pos,3.503,3.503,3.616,"Eave rail, bay 1",20.697,92.449,55.054,0.0,25.654
+flex_pinned_snug_weight_entrance_y_neg,3.526,3.526,3.656,"Eave rail, bay 1",20.696,109.819,52.927,11.59,25.885
+flex_pinned_snug_weight_right_post_x_pos,18.645,18.645,6.577,Post 2,38.072,122.6,64.652,43.543,70.197
+flex_pinned_snug_weight_right_post_x_neg,18.84,18.84,6.837,Post 2,38.38,121.288,65.836,44.401,44.421
+flex_pinned_snug_weight_right_post_y_pos,18.435,18.435,6.722,Post 2,38.162,82.845,47.211,7.967,48.236
+flex_pinned_snug_weight_right_post_y_neg,18.007,18.007,6.496,Post 2,37.43,104.118,45.231,2.564,51.296
+flex_pinned_snug_weight_rear_x_pos,7.426,7.37,0.694,Post 3,0.662,350.211,215.038,323.17,126.914
+flex_pinned_snug_weight_rear_x_neg,7.418,7.365,0.69,Post 8,0.662,349.022,215.416,324.638,128.476
+flex_pinned_snug_weight_rear_y_pos,3.644,3.644,3.64,"Eave rail, bay 5",20.699,126.638,58.124,8.327,25.699
+flex_pinned_snug_weight_rear_y_neg,3.583,3.583,3.601,"Eave rail, bay 5",20.701,87.045,59.348,48.402,32.578
+flex_pinned_snug_weight_crown_x_pos,4.483,2.886,0.505,Post 3,0.65,246.087,113.806,202.733,78.007
+flex_pinned_snug_weight_crown_x_neg,4.49,2.893,0.503,Post 8,0.65,245.849,114.842,204.08,79.256
+flex_pinned_snug_weight_crown_y_pos,0.59,0.522,0.238,Post 7,0.64,97.234,50.237,10.185,22.434
+flex_pinned_snug_weight_crown_y_neg,0.599,0.533,0.223,Post 8,0.641,89.83,51.2,19.232,25.801
+flex_pinned_snug_weight_entrance_z_neg,3.089,3.089,3.665,"Eave rail, bay 1",21.267,93.383,9.467,0.0,14.138
+flex_pinned_slack2_weight_entrance_x_pos,15.917,8.285,0.445,Post 1,1.042,190.181,119.483,109.837,61.859
+flex_pinned_slack2_weight_entrance_x_neg,15.924,8.295,0.452,Post 2,1.043,192.694,121.469,113.515,62.695
+flex_pinned_slack2_weight_entrance_y_pos,7.349,7.349,3.603,"Eave rail, bay 1",20.702,121.358,85.031,72.976,46.937
+flex_pinned_slack2_weight_entrance_y_neg,7.405,7.405,3.642,"Eave rail, bay 1",20.702,152.08,84.486,41.558,43.312
+flex_pinned_slack2_weight_right_post_x_pos,21.899,21.899,6.612,Post 2,38.265,116.993,59.351,34.117,68.806
+flex_pinned_slack2_weight_right_post_x_neg,22.105,22.105,6.862,Post 2,38.574,117.086,61.851,35.879,44.579
+flex_pinned_slack2_weight_right_post_y_pos,20.353,20.353,6.75,Post 2,38.272,97.49,62.284,47.236,35.898
+flex_pinned_slack2_weight_right_post_y_neg,19.946,19.946,6.497,Post 2,37.543,125.766,61.276,18.041,47.111
+flex_pinned_slack2_weight_rear_x_pos,20.4,20.251,0.753,Post 3,1.338,341.948,208.529,312.27,123.168
+flex_pinned_slack2_weight_rear_x_neg,20.372,20.23,0.746,Post 8,1.338,338.407,209.867,316.117,125.463
+flex_pinned_slack2_weight_rear_y_pos,7.41,7.41,3.642,"Eave rail, bay 5",20.701,152.627,85.089,42.344,43.665
+flex_pinned_slack2_weight_rear_y_neg,7.354,7.354,3.603,"Eave rail, bay 5",20.702,120.965,84.562,72.323,46.655
+flex_pinned_slack2_weight_crown_x_pos,17.459,11.156,0.546,Post 3,1.142,237.824,108.505,191.833,74.268
+flex_pinned_slack2_weight_crown_x_neg,17.451,11.154,0.541,Post 8,1.142,235.235,110.856,195.559,76.331
+flex_pinned_slack2_weight_crown_y_pos,4.353,3.739,0.278,Post 7,0.65,119.717,73.561,40.687,38.26
+flex_pinned_slack2_weight_crown_y_neg,4.388,3.763,0.278,Post 3,0.65,119.301,73.03,39.927,37.938
+flex_pinned_slack2_weight_entrance_z_neg,5.353,5.353,3.67,"Eave rail, bay 1",21.275,94.51,14.052,0.0,16.302
