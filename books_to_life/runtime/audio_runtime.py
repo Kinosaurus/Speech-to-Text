@@ -1,11 +1,15 @@
 """Microphone selection and bounded startup for the pod client."""
 
-import time
 import hashlib
+import locale
+import re
 import sys
-from contextlib import contextmanager
-from pathlib import Path
+import time
 import wave
+from collections import Counter, defaultdict
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
 
 
 def prepare_stream_audio(source):
@@ -51,9 +55,91 @@ def prepare_stream_audio(source):
 
 
 def input_devices(audio):
-    return [audio.get_device_info_by_index(index)
-            for index in range(audio.get_device_count())
-            if audio.get_device_info_by_index(index).get('maxInputChannels', 0) > 0]
+    devices = (audio.get_device_info_by_index(index) for index in range(audio.get_device_count()))
+    return [device for device in devices if device.get('maxInputChannels', 0) > 0]
+
+
+@dataclass
+class Microphone:
+    id: str
+    label: str
+    devices: list
+
+
+# PortAudio 19.7's DirectSound and WDM-KS backends don't implement
+# blocking reads. DirectSound can even report success without providing
+# samples, flooding recognition with buffers as fast as Python can send.
+WINDOWS_BLOCKING_INPUTS = ('Windows WASAPI', 'MME')
+
+
+def _windows_name(device):
+    # PyAudio tries the process locale before UTF-8. The panel and its UTF-8
+    # client must derive the same name, including non-ASCII manufacturer names.
+    name = device['name']
+    if isinstance(name, bytes):
+        return name.decode('utf-8', errors='replace').strip()
+    try:
+        return name.encode(locale.getpreferredencoding(False)).decode('utf-8').strip()
+    except UnicodeError:
+        return name.strip()
+
+
+def _windows_endpoints(audio, devices):
+    by_driver = defaultdict(list)
+    for device in devices:
+        name = _windows_name(device)
+        if name.casefold() == 'microsoft sound mapper - input':
+            continue
+        if re.match(r'^(Stereo Mix|PC Speaker)(?: \(|$)', name, re.IGNORECASE):
+            continue
+        driver = audio.get_host_api_info_by_index(device['hostApi'])['name']
+        by_driver[driver].append((name, device))
+
+    # Match MME's truncated names to full WASAPI endpoint names.
+    groups = defaultdict(lambda: defaultdict(list))
+    for driver in WINDOWS_BLOCKING_INPUTS:
+        for name, device in by_driver[driver]:
+            key = name.casefold()
+            if driver == 'MME' and len(name) == 31 and key not in groups:
+                matches = [full for full in groups if full.startswith(key)]
+                if len(matches) > 1:
+                    continue
+                if matches:
+                    key = matches[0]
+            groups[key][driver].append((name, device))
+    return groups
+
+
+def microphone_choices(audio):
+    """Resolve panel choices again at capture time, even if device indexes changed."""
+    devices = input_devices(audio)
+    if sys.platform != 'win32':
+        return [Microphone(str(d['index']), microphone_label(audio, d), [d]) for d in devices]
+    choices = []
+    for key, interfaces in _windows_endpoints(audio, devices).items():
+        # Keep identically named devices on the same driver distinct. Only
+        # switch drivers when the name identifies one endpoint unambiguously.
+        primary = max(interfaces.values(), key=len)
+        if len(primary) > 1 and len(interfaces.get('MME', ())) == len(primary):
+            # Use MME's rate conversion when we can't safely match devices
+            # across drivers by name.
+            primary = interfaces['MME']
+        for number, (name, device) in enumerate(primary, 1):
+            identity = f'{key}\0{number}\0{len(primary)}'
+            ident = 'mic-' + hashlib.sha256(identity.encode()).hexdigest()[:16]
+            if len(primary) > 1:
+                choices.append(Microphone(ident, f'{name} ({number})', [device]))
+                continue
+            label = re.sub(r'^Microphone \((.+)\)$', r'\1', name)
+            if label.startswith('Microphone Array ('):
+                label = 'Microphone Array'
+            choices.append(Microphone(ident, label, [entries[0][1] for entries in interfaces.values()]))
+
+    labels = Counter(choice.label for choice in choices)
+    for choice in choices:
+        if labels[choice.label] > 1:
+            choice.label = _windows_name(choice.devices[0])
+    return choices
 
 
 def microphone_label(audio, device):
@@ -77,41 +163,55 @@ def select_input_device(audio, selection=None):
     return matches[0]
 
 
+def _selected_microphone(audio, selection):
+    if isinstance(selection, str) and re.fullmatch(r'mic-[0-9a-f]{16}', selection):
+        for choice in microphone_choices(audio):
+            if choice.id == selection:
+                return choice
+        raise ValueError('The selected microphone is disconnected. Reconnect it or choose another microphone.')
+    device = select_input_device(audio, selection)
+    if sys.platform == 'win32':
+        # An explicit CLI index or an older panel can bypass grouped choices.
+        driver = audio.get_host_api_info_by_index(device['hostApi'])['name']
+        if driver not in WINDOWS_BLOCKING_INPUTS:
+            raise ValueError(f'{driver} does not support blocking microphone reads. '
+                             'Choose a Windows WASAPI or MME input.')
+        if selection is None or str(selection).casefold() == 'default':
+            for choice in microphone_choices(audio):
+                if any(d['index'] == device['index'] for d in choice.devices):
+                    return choice
+    return Microphone(str(device['index']), device['name'], [device])
+
+
 def configure_microphone(client, selection=None, chunk=4096):
-    device = select_input_device(client.p, selection)
+    microphone = _selected_microphone(client.p, selection)
     # WhisperLive opens the default microphone during construction. Reopen only
     # when a different device/buffer was requested or the initial open failed.
-    if selection is not None or chunk != client.chunk or client.stream is None:
-        if client.stream is not None:
-            client.stream.stop_stream()
-            client.stream.close()
-            client.stream = None
-        client.chunk = chunk
-        def open_device(candidate):
-            return client.p.open(
+    if selection is None and chunk == client.chunk and client.stream is not None:
+        return {**client.p.get_default_input_device_info(), 'label': microphone.label}
+    if client.stream is not None:
+        client.stream.stop_stream()
+        client.stream.close()
+        client.stream = None
+    client.chunk = chunk
+    last_error = None
+    for device in microphone.devices:
+        try:
+            if microphone.id.startswith('mic-') and not client.p.is_format_supported(
+                    client.rate, input_device=device['index'], input_channels=client.channels,
+                    input_format=client.format):
+                continue
+            client.stream = client.p.open(
                 format=client.format, channels=client.channels, rate=client.rate,
-                input=True, input_device_index=int(candidate['index']),
+                input=True, input_device_index=int(device['index']),
                 frames_per_buffer=chunk,
             )
-
-        try:
-            client.stream = open_device(device)
-        except OSError as error:
-            if sys.platform == 'win32' and (selection is None or str(selection).casefold() == 'default'):
-                # Windows can expose one microphone through several PortAudio drivers.
-                for candidate in input_devices(client.p):
-                    if candidate['hostApi'] == device['hostApi'] or candidate['name'] != device['name']:
-                        continue
-                    try:
-                        client.stream = open_device(candidate)
-                        return candidate
-                    except OSError:
-                        continue
-            raise OSError(
-                f"Could not open microphone {device['name']} at {client.rate:g} Hz. "
-                f"Check the system input device and close other apps using it. {error}"
-            ) from error
-    return device
+            return {**device, 'label': microphone.label}
+        except (ValueError, OSError) as error:
+            last_error = error
+    detail = f' {last_error}' if last_error else ''
+    raise OSError(f'Could not open {microphone.label} at {client.rate:g} Hz. '
+                  f'Check the connection and close other apps using the microphone.{detail}') from last_error
 
 
 @contextmanager

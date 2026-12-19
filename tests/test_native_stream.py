@@ -6,9 +6,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 import numpy as np
+from websocket import WebSocketTimeoutException
 
 from books_to_life.cli.run_native_server import handle_stream
-from books_to_life.runtime.native_stream_client import NativeConnection
+from books_to_life.runtime.native_stream_client import NativeConnection, NativeTranscriptionClient
 
 
 class NativeStreamTests(unittest.TestCase):
@@ -51,6 +52,47 @@ class NativeStreamTests(unittest.TestCase):
             client.wait_before_disconnect()
             client.send_packet_to_server(b'END_OF_AUDIO')
         send.assert_called_once_with(b'END_OF_AUDIO')
+        client.finished.wait.assert_called_once_with(60)
+
+    def panel_client(self):
+        client = NativeTranscriptionClient.__new__(NativeTranscriptionClient)
+        client.client = Mock(recording=True)
+        client.clients = [client.client]
+        client.chunk = 1280
+        client.stream = Mock()
+        client.stream.read.return_value = bytes(2 * client.chunk)
+        client.p = Mock()
+        client.save_output_recording = False
+        return client
+
+    def test_panel_end_finishes_the_current_packet_and_saves_the_transcript(self):
+        client = self.panel_client()
+        stopping = threading.Event()
+        client.client.send_packet_to_server.side_effect = lambda packet: stopping.set()
+        client.record_panel(stopping)
+        client.client.send_packet_to_server.assert_called_once_with(bytes(4 * client.chunk))
+        client.client.wait_before_disconnect.assert_called_once_with(timeout=5)
+        client.client.client_socket.sock.abort.assert_not_called()
+        client.client.write_srt_file.assert_called_once()
+
+    def test_panel_timeout_releases_microphone_and_saves_partial_transcript(self):
+        for stage in ('send', 'finish'):
+            with self.subTest(stage=stage):
+                client = self.panel_client()
+                stopping = threading.Event()
+                if stage == 'send':
+                    client.client.send_packet_to_server.side_effect = WebSocketTimeoutException()
+                else:
+                    stopping.set()
+                    client.client.wait_before_disconnect.side_effect = TimeoutError()
+                with self.assertRaises(TimeoutError):
+                    client.record_panel(stopping)
+                client.client.client_socket.sock.settimeout.assert_called_once_with(3)
+                client.client.client_socket.sock.abort.assert_called_once()
+                client.stream.close.assert_called_once()
+                client.p.terminate.assert_called_once()
+                client.client.close_websocket.assert_called_once()
+                client.client.write_srt_file.assert_called_once()
 
 
 if __name__ == '__main__':

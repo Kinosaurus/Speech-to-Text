@@ -13,14 +13,14 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from threading import RLock, Thread
+from threading import Lock, RLock, Thread
 from urllib.parse import quote
 from uuid import uuid4
 
 import websocket
 
 from books_to_life.matching.timely_matcher import TimelyEvidenceMatcher
-from books_to_life.runtime.audio_runtime import input_devices, microphone_label
+from books_to_life.runtime.audio_runtime import microphone_choices
 from books_to_life.runtime.mapmap_cues import DEFAULT_FADE_MS, MapMapCue
 from books_to_life.runtime.mapmap_output import detect_output_size
 from books_to_life.runtime.mapmap_scenes import wall_layout_for_editor
@@ -49,17 +49,19 @@ FADE_OPTIONS_MS = (0, 250, DEFAULT_FADE_MS, 750, 1000)
 TRIGGER = re.compile(r'^\[TRIGGER\] ([^:]+):')
 TRANSCRIPT_PREFIX = '[PANEL_TRANSCRIPT] '
 MICROPHONE_PREFIX = '[MICROPHONE] '
+_microphone_lock = Lock()
 
 
 def list_microphones():
     import pyaudio
 
-    audio = pyaudio.PyAudio()
-    try:
-        return [{'id': str(device['index']), 'label': microphone_label(audio, device)}
-                for device in input_devices(audio)]
-    finally:
-        audio.terminate()
+    # Reinitialize PortAudio to see hot-plugged devices, one request at a time.
+    with _microphone_lock:
+        audio = pyaudio.PyAudio()
+        try:
+            return [{'id': mic.id, 'label': mic.label} for mic in microphone_choices(audio)]
+        finally:
+            audio.terminate()
 
 
 def load_passages(*, book_errors=None):
@@ -525,7 +527,7 @@ class Sessions:
         hints = settings.get('hints')
         save = settings.get('save')
         microphone = settings.get('microphone', 'default')
-        if not isinstance(microphone, str) or not re.fullmatch(r'default|[0-9]{1,6}', microphone):
+        if not isinstance(microphone, str) or not re.fullmatch(r'default|[0-9]{1,6}|mic-[0-9a-f]{16}', microphone):
             raise ValueError('Choose a listed microphone.')
         if type(hints) is not bool or type(save) is not bool:
             raise ValueError('Choose whether to enable hints and save the recording.')
@@ -720,6 +722,13 @@ class PanelHandler(SimpleHTTPRequestHandler):
             self.send_error(403)
         elif self.path == '/api/catalog':
             self.send_json(self.sessions.catalog())
+        elif self.path == '/api/microphones':
+            try:
+                microphones = list_microphones()
+            except (ImportError, OSError):
+                self.send_json({'error': 'Could not check connected microphones.'}, 503)
+            else:
+                self.send_json({'microphones': microphones})
         elif self.path == '/api/session':
             self.send_json(self.sessions.status())
         elif self.path == '/api/mapmap/wall-layout':

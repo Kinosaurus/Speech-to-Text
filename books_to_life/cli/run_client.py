@@ -368,14 +368,17 @@ if __name__ == '__main__':
     if args.files is None:
         if args.stop_on_stdin_close:
             import _thread
+            import os
             from threading import Event, Thread
 
             stopping = Event()
             capturing = Event()
             def stop_when_parent_closes():
-                sys.stdin.buffer.read(1)
+                # A pending buffered read holds stdin's lock at interpreter shutdown
+                # if the client fails before the panel closes its end of the pipe.
+                os.read(sys.stdin.fileno(), 1)
                 stopping.set()
-                if capturing.is_set():
+                if not native_model and capturing.is_set():
                     _thread.interrupt_main()
 
             Thread(target=stop_when_parent_closes, daemon=True).start()
@@ -384,7 +387,8 @@ if __name__ == '__main__':
 
         try:
             microphone = configure_microphone(client, args.input_device, args.audio_chunk)
-            print(f'[MICROPHONE] {microphone_label(client.p, microphone)}', flush=True)
+            label = microphone['label'] if args.stop_on_stdin_close else microphone_label(client.p, microphone)
+            print(f'[MICROPHONE] {label}', flush=True)
             print(f"[AUDIO] Capture rate={client.rate} Hz, channels={client.channels}")
             print(f'[AUDIO] Packet duration={1000 * client.chunk / client.rate:g} ms')
             wait_for_server(client, args.connection_timeout, stopping)
@@ -411,7 +415,10 @@ if __name__ == '__main__':
                     if stopping.is_set():
                         raise KeyboardInterrupt
                     print('[SESSION] Listening', flush=True)
-                client()
+                if args.stop_on_stdin_close and native_model:
+                    client.record_panel(stopping)
+                else:
+                    client()
         except KeyboardInterrupt:
             if not args.stop_on_stdin_close or not stopping.is_set():
                 raise

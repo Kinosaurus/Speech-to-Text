@@ -452,6 +452,9 @@ function App() {
   const active = canReset || session.phase === 'resetting' || session.phase === 'ending';
   const busy = Boolean(pending) || session.mapmap?.state === 'starting';
   const selection = active ? session.settings || settings : settings;
+  const microphone = selection.microphone ?? defaults.microphone;
+  const missingMicrophone = microphone !== defaults.microphone &&
+    !catalog?.microphones?.some(({ id }) => id === microphone);
   const model = catalog?.models.find((item) => item.id === selection.model);
   const serverBusy = Boolean(session.recognition?.busy);
   const recognitionBackend = model?.managed ? selection.model : catalog?.default_model ?? defaults.model;
@@ -500,6 +503,25 @@ function App() {
       clearTimeout(timer);
     };
   }, []);
+
+  const checkingMicrophones = useRef(false);
+  const refreshMicrophones = useCallback(async () => {
+    if (!connected || active || checkingMicrophones.current) return;
+    checkingMicrophones.current = true;
+    try {
+      const { microphones } = await request('/api/microphones');
+      setCatalog((current) => ({ ...current, microphones }));
+    } catch {
+      // Keep the last successful list. Session polling reports connection errors.
+    } finally {
+      checkingMicrophones.current = false;
+    }
+  }, [connected, active]);
+
+  useEffect(() => {
+    navigator.mediaDevices?.addEventListener('devicechange', refreshMicrophones);
+    return () => navigator.mediaDevices?.removeEventListener('devicechange', refreshMicrophones);
+  }, [refreshMicrophones]);
 
   function change(key, value) {
     setSettings((current) => ({ ...current, [key]: value }));
@@ -573,7 +595,7 @@ function App() {
             </span>
             {(view === 'reading' || active) && <button type="button" className="end" disabled={!connected || !canReset || busy} onClick={() => act('/api/session/reset', {}, setSession)}>Reset experience</button>}
             {(view === 'reading' || active) && <button type="button" className="end" disabled={!connected || !active || busy || session.phase === 'ending'} onClick={() => act('/api/session/end', {}, setSession)}>End experience</button>}
-            {view === 'reading' && <button type="button" className="start" disabled={!connected || !model || !passage || busy || active || waitingForNemo} onClick={() => act('/api/session/start', settings, setSession)}>Start experience</button>}
+            {view === 'reading' && <button type="button" className="start" disabled={!connected || !model || !passage || busy || active || waitingForNemo || missingMicrophone} onClick={() => act('/api/session/start', settings, setSession)}>Start experience</button>}
           </div>
         </div>
         <nav className="panel-navigation" aria-label="Panel views">
@@ -618,11 +640,16 @@ function App() {
               </label>
               <label className="field">
                 <span>Microphone</span>
-                <select value={selection.microphone ?? 'default'} onChange={(event) => change('microphone', event.target.value)}>
+                <select value={microphone} onFocus={refreshMicrophones} onPointerDown={refreshMicrophones}
+                  onChange={(event) => change('microphone', event.target.value)}>
                   <option value="default">System default</option>
+                  {missingMicrophone && <option value={microphone} disabled>
+                    {(active && session.microphone) || 'Selected microphone unavailable'}
+                  </option>}
                   {catalog?.microphones?.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                 </select>
-                {!catalog?.microphones?.length && catalog && <small>Refresh the page after connecting a microphone.</small>}
+                {missingMicrophone && !active && <small role="status">Reconnect your microphone or choose another input.</small>}
+                {!missingMicrophone && catalog && !catalog.microphones?.length && <small>Connect a microphone and reopen this list.</small>}
               </label>
               {session.microphone && (
                 <p className="microphone-status" role="status">
