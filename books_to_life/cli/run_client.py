@@ -19,6 +19,12 @@ from books_to_life.runtime.sound_player import SoundPlayer
 from books_to_life.runtime.nemo_defaults import NEMO_MODELS
 
 
+def report_microphone_level(dbfs):
+    # The panel runs this client unbuffered. Keep the entire event in one
+    # write, even when another thread is between print's text and newline.
+    sys.stdout.write(f'\n[MIC_LEVEL] {dbfs}\n')
+
+
 def read_optional_text(parser, inline_value, file_value, label):
     """Return an inline value or UTF-8 file contents, but never both."""
     if inline_value and file_value:
@@ -409,7 +415,8 @@ if __name__ == '__main__':
             client.p.terminate()
             parser.exit(1, f'[STARTUP] {error}\n')
         try:
-            with save_microphone_audio(client, args.output_file if args.save_output_recording else None):
+            with save_microphone_audio(client, args.output_file if args.save_output_recording else None,
+                                       report_level=report_microphone_level if args.stop_on_stdin_close else None):
                 if args.stop_on_stdin_close:
                     capturing.set()
                     if stopping.is_set():

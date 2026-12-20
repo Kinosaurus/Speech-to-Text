@@ -2,14 +2,16 @@
 
 import hashlib
 import locale
+import math
 import re
 import sys
 import time
 import wave
-from collections import Counter, defaultdict
-from contextlib import contextmanager
+from collections import Counter, defaultdict, deque
+from contextlib import contextmanager, ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event, Thread
 
 
 def prepare_stream_audio(source):
@@ -214,25 +216,66 @@ def configure_microphone(client, selection=None, chunk=4096):
                   f'Check the connection and close other apps using the microphone.{detail}') from last_error
 
 
+def microphone_peak_dbfs(frames):
+    """Peak of signed 16-bit PCM, with a -60 dBFS display floor."""
+    import numpy as np
+    samples = np.frombuffer(frames, dtype=np.int16)
+    # Convert before negating so -32768 doesn't overflow.
+    peak = max(int(samples.max(initial=0)), -int(samples.min(initial=0)))
+    return max(-60, round(20 * math.log10(peak / 32768))) if peak else -60
+
+
 @contextmanager
-def save_microphone_audio(client, destination):
-    """Write the same PCM frames the microphone client sends for recognition."""
-    if destination is None:
+def microphone_meter(report):
+    """Keep only recent buffers. Capture never waits for computation or output."""
+    pending = deque(maxlen=4)
+    stopped = Event()
+
+    def publish():
+        while not stopped.wait(0.08):
+            count = len(pending)
+            if count:
+                peak = max(microphone_peak_dbfs(pending.popleft()) for _ in range(count))
+                try:
+                    report(peak)
+                except OSError:
+                    return  # Losing the display shouldn't interrupt a reading.
+
+    worker = Thread(target=publish, name='mic-level', daemon=True)
+    worker.start()
+    try:
+        yield pending.append
+    finally:
+        stopped.set()
+        worker.join(timeout=0.2)
+
+
+@contextmanager
+def save_microphone_audio(client, destination, *, report_level=None):
+    """Optionally record or meter the exact PCM frames sent for recognition."""
+    if destination is None and report_level is None:
         yield
         return
 
-    path = Path(destination)
-    path.parent.mkdir(parents=True, exist_ok=True)
     stream = client.stream
     read = stream.read
-    with wave.open(str(path), 'wb') as recording:
-        recording.setnchannels(client.channels)
-        recording.setsampwidth(2)
-        recording.setframerate(client.rate)
+    with ExitStack() as stack:
+        meter = stack.enter_context(microphone_meter(report_level)) if report_level is not None else None
+        recording = None
+        if destination is not None:
+            path = Path(destination)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            recording = stack.enter_context(wave.open(str(path), 'wb'))
+            recording.setnchannels(client.channels)
+            recording.setsampwidth(2)
+            recording.setframerate(client.rate)
 
         def read_and_save(*args, **kwargs):
             frames = read(*args, **kwargs)
-            recording.writeframes(frames)
+            if meter:
+                meter(frames)
+            if recording:
+                recording.writeframes(frames)
             return frames
 
         stream.read = read_and_save

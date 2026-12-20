@@ -45,6 +45,19 @@ fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
 fieldset:disabled select, .strength:disabled .segments { opacity: .65; }
 .field { display: grid; gap: 8px; margin-bottom: 17px; }
 .microphone-status { margin: -7px 0 17px; font-size: .82rem; overflow-wrap: anywhere; }
+.mic-meter { margin: -5px 0 17px; }
+.mic-meter-label { display: flex; justify-content: space-between; gap: 6px; font-size: .82rem; }
+.mic-meter-label span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.mic-meter-track {
+  margin-top: 7px; height: 10px; border-radius: 3px; overflow: hidden;
+  background: linear-gradient(to right, #238158 0%, #43a66e 80%, #dea126 80% 95%, #c54532 95%);
+  mask-image: repeating-linear-gradient(to right, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
+}
+.mic-meter-track > div { height: 100%; background: #e2e9e2; transform-origin: right; }
+@media (prefers-reduced-motion: no-preference) {
+  .mic-meter-track > div { transition: transform 75ms linear; }
+}
+.mic-meter small { color: #84421d; margin-top: 6px; }
 .field > span, .toggle strong, legend { font-size: .88rem; font-weight: 700; }
 select { width: 100%; min-width: 0; padding: 10px 9px; border: 1px solid #bfcac0; background: #fff; color: inherit; border-radius: 8px; }
 small { display: block; font-size: .78rem; color: var(--muted); line-height: 1.45; }

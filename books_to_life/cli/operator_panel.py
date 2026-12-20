@@ -13,7 +13,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from threading import Lock, RLock, Thread
+from threading import Condition, Lock, RLock, Thread
+from time import monotonic
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -49,6 +50,7 @@ FADE_OPTIONS_MS = (0, 250, DEFAULT_FADE_MS, 750, 1000)
 TRIGGER = re.compile(r'^\[TRIGGER\] ([^:]+):')
 TRANSCRIPT_PREFIX = '[PANEL_TRANSCRIPT] '
 MICROPHONE_PREFIX = '[MICROPHONE] '
+MIC_LEVEL = re.compile(r'^\[MIC_LEVEL\] (-?\d{1,2})$')
 _microphone_lock = Lock()
 
 
@@ -200,6 +202,8 @@ class Sessions:
                 raise ValueError('MapMap assignments must map passages and checkpoints to scene IDs or null.')
             self.assignments = assignments
         self.lock = RLock()
+        self.level_changed = Condition(self.lock)
+        self.mic_sample = None
         self.process = None
         self.update_thread = None
         self.recognition = RecognitionServer(ROOT, ports.get(DEFAULT_RECOGNITION_MODEL, 9097),
@@ -229,6 +233,23 @@ class Sessions:
                     'cue_status': self.state['cue_status'].copy(),
                       'match_evidence': self.state['match_evidence'].copy(),
                       'message': self.state['message'] or (self.cue.playback_error if self.cue else '') or ''}
+
+    def microphone_levels(self):
+        """Stream the latest peak only. Never hold the session lock during HTTP writes."""
+        with self.lock:
+            session = self.state
+        previous = None
+        while True:
+            with self.level_changed:
+                self.level_changed.wait_for(
+                    lambda: self.mic_sample is not previous or session['phase'] != 'listening',
+                    timeout=1,
+                )
+                if self.state is not session or session['phase'] != 'listening':
+                    return
+                previous = self.mic_sample
+                level = previous[1] if previous and monotonic() - previous[0] < 1 else None
+            yield level
 
     def probe_recognition(self):
         with self.lock:
@@ -582,6 +603,7 @@ class Sessions:
                 command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, encoding='utf-8', errors='replace',
             )
+            self.mic_sample = None
             self.state = {
                 'phase': 'starting', 'fired': [], 'message': '', 'transcript': '', 'microphone': None,
                 'partial': [], 'scores': {}, 'cue_status': {}, 'match_evidence': {},
@@ -605,6 +627,7 @@ class Sessions:
 
     def stop_capture(self, phase):
         self.state['phase'] = phase
+        self.level_changed.notify_all()
         self.process.stdin.close()
         if self.cue:
             self.cue.reset()
@@ -615,6 +638,13 @@ class Sessions:
         with process.stdout:
             for raw in process.stdout:
                 line = raw.rstrip()
+                if match := MIC_LEVEL.fullmatch(line):
+                    level = int(match[1])
+                    with self.level_changed:
+                        if self.state['phase'] == 'listening' and -60 <= level <= 0:
+                            self.mic_sample = (monotonic(), level)
+                            self.level_changed.notify_all()
+                    continue
                 if raw.startswith(TRANSCRIPT_PREFIX):
                     update = json.loads(raw[len(TRANSCRIPT_PREFIX):])
                     with self.lock:
@@ -674,6 +704,7 @@ class Sessions:
                 except OSError as error:
                     self.state['message'] = f'MapMap reset failed. {error}'
             self.state['phase'] = 'error' if code else 'ended'
+            self.level_changed.notify_all()
             if code and not self.state['message']:
                 self.state['message'] = failure or f'Speech client exited with code {code}. Check the selected recognition server.'
 
@@ -731,6 +762,16 @@ class PanelHandler(SimpleHTTPRequestHandler):
                 self.send_json({'microphones': microphones})
         elif self.path == '/api/session':
             self.send_json(self.sessions.status())
+        elif self.path == '/api/microphone-level':
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            try:
+                for level in self.sessions.microphone_levels():
+                    self.wfile.write(f'data: {json.dumps(level)}\n\n'.encode('ascii'))
+            except ConnectionError:
+                pass  # Browser closed the meter or left the reading view.
         elif self.path == '/api/mapmap/wall-layout':
             try:
                 self.send_json(self.sessions.wall_layout())

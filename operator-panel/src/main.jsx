@@ -71,6 +71,48 @@ function Toggle({ label, description, checked, onChange, disabled }) {
   );
 }
 
+function MicrophoneMeter({ listening }) {
+  const [level, setLevel] = useState(null);
+  const [quiet, setQuiet] = useState(false);
+
+  useEffect(() => {
+    if (!listening) return;
+    const stream = new EventSource('/api/microphone-level');
+    let quietSince = null;
+    function update(db) {
+      setLevel(db);
+      const now = performance.now();
+      quietSince = db !== null && db <= -54 ? (quietSince ?? now) : null;
+      setQuiet(quietSince !== null && now - quietSince >= 5000);
+    }
+    stream.onmessage = (event) => update(JSON.parse(event.data));
+    stream.onerror = () => update(null);
+    return () => {
+      stream.close();
+      update(null);
+    };
+  }, [listening]);
+
+  const live = listening && level !== null;
+  const label = !listening ? 'Off' : !live ? 'Waiting for audio' :
+    level === -60 ? '≤ −60 dBFS' : `${level} dBFS`;
+  const warning = !live ? '' : quiet ? 'Very low input. Check the mic if you’re speaking.' :
+    level >= -1 ? 'Near clipping. Lower the mic gain.' : '';
+  return (
+    <div className="mic-meter">
+      <div className="mic-meter-label">
+        <strong>Input level</strong>
+        <span>{label}</span>
+      </div>
+      <div className="mic-meter-track" role="meter" aria-label="Microphone peak level"
+        aria-valuemin={-60} aria-valuemax={0} aria-valuenow={live ? level : -60} aria-valuetext={label}>
+        <div style={{ transform: `scaleX(${live ? -level / 60 : 1})` }} />
+      </div>
+      {warning && <small role="status">{warning}</small>}
+    </div>
+  );
+}
+
 function OutputLayout({ disabled, onLayout, wallProject }) {
   const [width, setWidth] = useState('1024');
   const [height, setHeight] = useState('768');
@@ -657,6 +699,7 @@ function App() {
                   <small>{session.microphone}</small>
                 </p>
               )}
+              <MicrophoneMeter listening={connected && session.phase === 'listening'} />
               <div className="setting-block">
                 <Toggle label="Reading hints" description={model?.hints ? 'Help recognition with upcoming checkpoint phrases. The tracker follows the full story.' : 'The selected model does not support reading hints.'}
                   checked={Boolean(model?.hints && selection.hints)} disabled={!model?.hints}

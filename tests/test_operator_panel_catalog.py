@@ -2,6 +2,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
+from time import monotonic
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -11,6 +12,30 @@ from books_to_life.matching.timely_matcher import TimelyEvidenceMatcher
 
 
 class OperatorPanelCatalogTests(unittest.TestCase):
+    def test_meter_stream_expires_stale_peaks_and_stops_at_session_end(self):
+        sessions = operator_panel.Sessions({}, {})
+        self.assertEqual(list(sessions.microphone_levels()), [])
+        sessions.state['phase'] = 'listening'
+        sessions.mic_sample = (monotonic(), -17)
+        stream = sessions.microphone_levels()
+        self.assertEqual(next(stream), -17)
+        sessions.mic_sample = (monotonic() - 2, -4)
+        self.assertIsNone(next(stream))
+        sessions.state['phase'] = 'ending'
+        with self.assertRaises(StopIteration):
+            next(stream)
+
+    def test_meter_lines_cannot_alter_transcripts_or_trigger_effects(self):
+        sessions = operator_panel.Sessions({}, {})
+        process = Mock(stdout=StringIO('[SESSION] Listening\n[MIC_LEVEL] -8\n[MIC_LEVEL] 20\n'
+                                       '[MIC_LEVEL] -99\n[MIC_LEVEL] bad\n[TRIGGER] seed: {}\n'))
+        process.wait.return_value = 0
+        sessions.monitor(process, 'sample')
+        self.assertEqual(sessions.mic_sample[1], -8)
+        self.assertEqual(sessions.state['fired'], ['seed'])
+        self.assertEqual(sessions.state['transcript'], '')
+        self.assertEqual(list(sessions.microphone_levels()), [])
+
     def test_startup_keeps_valid_books_and_reports_invalid_manifest_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

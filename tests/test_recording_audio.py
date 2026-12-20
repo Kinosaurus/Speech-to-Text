@@ -1,5 +1,7 @@
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -18,6 +20,41 @@ def wav(path, rate=16000):
 
 
 class RecordingAudioTests(unittest.TestCase):
+    def test_peak_meter_handles_silence_and_both_pcm_extremes(self):
+        for value, expected in [(0, -60), (1, -60), (3277, -20), (-16384, -6), (32767, 0), (-32768, 0)]:
+            with self.subTest(value=value):
+                self.assertEqual(audio_runtime.microphone_peak_dbfs(struct.pack('<hhh', 0, value, 0)), expected)
+
+    def test_meter_does_not_change_pcm_or_wait_for_slow_display(self):
+        with TemporaryDirectory(dir=ROOT) as directory:
+            for save in (False, True):
+                destination = Path(directory) / 'mic.wav'
+                block = struct.pack('<h', -16384) * 1280
+                read = Mock(return_value=block)
+                client = SimpleNamespace(stream=SimpleNamespace(read=read), channels=1, rate=16000)
+                started, resume = Event(), Event()
+                peaks = []
+
+                def report(peak):
+                    peaks.append(peak)
+                    started.set()
+                    resume.wait(2)
+
+                with audio_runtime.save_microphone_audio(client, destination if save else None, report_level=report):
+                    try:
+                        self.assertIs(client.stream.read(1280), block)
+                        self.assertTrue(started.wait(2))
+                        for _ in range(10):
+                            self.assertIs(client.stream.read(1280), block)
+                        self.assertEqual(peaks, [-6])
+                    finally:
+                        resume.set()
+                self.assertIs(client.stream.read, read)
+                self.assertEqual(destination.exists(), save)
+                if save:
+                    with wave.open(str(destination)) as recording:
+                        self.assertEqual(recording.readframes(1280 * 12), block * 11)
+
     def test_ready_pcm_reuses_original_audio_bytes(self):
         with TemporaryDirectory(dir=ROOT) as directory:
             source=Path(directory)/'input.wav';wav(source)
