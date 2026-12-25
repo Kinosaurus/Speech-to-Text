@@ -28,6 +28,47 @@ def pronunciations(word):
                  for phones in _dictionary().get(word, ()))
 
 
+@lru_cache(maxsize=4096)
+def inferred_cue_phones(word):
+    """Regular forms absent from CMU. Only used for exact internal split matches."""
+    if pronunciations(word) or not word.isalpha():
+        return ()
+    if word.startswith('un') and word.endswith('ing'):
+        return tuple(('AH', 'N', *p) for p in pronunciations(word[2:]) if p[-2:] == ('IH', 'NG'))
+    if word.endswith('s') and len(word) >= 5:
+        # A sibilant followed by the syllabic plural/third-person suffix.
+        stems = [word[:-1]]
+        if word.endswith('es'):
+            stems.append(word[:-2])
+        return tuple((*p, 'IH', 'Z') for stem in stems for p in pronunciations(stem)
+                     if p[-1] in {'S', 'Z', 'SH', 'ZH', 'CH', 'JH'})
+    return ()
+
+
+@lru_cache(maxsize=4096)
+def child_spellings(word):
+    """Conservative recognizer spellings for a known book word, never other dictionary words."""
+    phones = pronunciations(word) or inferred_cue_phones(word)
+    if len(word) < 3 or not word.isalpha() or not phones:
+        return frozenset()
+    variants = set()
+    for p in phones:
+        if word.startswith(('r', 'l')) and len(p) > 1 and p[0] in {'R', 'L'} and p[1] in VOWELS:
+            variants.add('w' + word[1:])
+        if len(word) < 4:
+            continue
+        if word.startswith(('sp', 'st', 'sk', 'sm', 'sn')) and p[0] == 'S':
+            variants.add(word[1:])
+        if word.startswith('th') and p[0] in INITIAL_TH_STOPS:
+            variants.add(INITIAL_TH_STOPS[p[0]].lower() + word[2:])
+        if p[-2:] in REDUCIBLE_FINAL_CLUSTERS and word.endswith(('t', 'k', 'd')):
+            variants.add(word[:-1])
+        if word.endswith('ing') and p[-2:] == ('IH', 'NG'):
+            variants.update((word[:-1], word[:-1] + "'"))
+    # Do not let red/wed, light/wight or star/tar become interchangeable.
+    return frozenset(v for v in variants if not pronunciations(v.rstrip("'")))
+
+
 @lru_cache(maxsize=8192)
 def singapore_pronunciation_match(reference, heard):
     """Compare a book word to one Singapore English variant in the ASR text."""

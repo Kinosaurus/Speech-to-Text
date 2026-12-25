@@ -91,6 +91,21 @@ bounds, provided its text is unique in the book. Exact groups receive full
 credit in book-word units, and fuzzy words contribute their spelling scores.
 The normal confirmation rules still apply.
 
+## Slow reading across recognition updates
+
+After an exact prefix of at least three distinct words, the matcher can recognize
+the rest of a unique current cue across several updates. The prefix must remain
+in the transcript. The suffix needs at least two distinct non-article words,
+in order, with the final word intact. An internal word can arrive in two pieces
+that spell the word exactly. The reader can also repeat a word, restart it
+after a fragment, or insert “um” or “uh”. This path permits up to three extra
+tokens and rejects prompts, negations and unrelated words.
+
+This check uses only audio already received. It expires after 12 updates or
+45 seconds from the verified prefix, with at most 12 seconds between segments.
+It introduces no timer before playback. Existing rules for an uninterrupted
+exact continuation or an aside still apply independently.
+
 ## Phonetic matches for split words
 
 For the next checkpoint after confirmed reading progress, the tracker can join
@@ -113,13 +128,29 @@ against the standard CMU dictionary. It can compare initial TH with T or D
 (`three` → `tree`, `then` → `den`), reduced final consonant clusters
 (`ask` → `ass`), and loss of R after a vowel (`sort` → `sought`).
 This route applies only within the next acquired checkpoint. A single speech
-recognition segment must end with the whole checkpoint and contain at least four
+recognition segment must end with the whole checkpoint and supply at least four
 distinct exact words other than articles. One differing word may receive
-partial credit. Authored required words, nearby prompts, repeated checkpoints, and
-wording that matches another part of the book limit when the rule can apply.
+partial credit. Authored required words, nearby prompts, repeated checkpoints,
+and wording that matches another part of the book limit when the rule can apply.
 Normal score and confirmation requirements still apply.
 
-This fallback requires the entire exact contiguous anchor prefix: at least
+For one-shot cues, the matcher also checks a small set of spelling variants,
+including initial R or L pronounced like W, some simplified consonant clusters,
+and reduced -ing endings. It excludes variants that are themselves dictionary
+words. The first and last cue words must match exactly. At most two internal
+words can differ, with at least one of these spelling variants and 0.75 credit
+per changed word. A four-word cue allows only one internal change and requires
+two exact words from the book immediately before the cue in the same segment.
+For cues shorter than the minimum alignment length, this can only authorize an
+effect after the larger span has already aligned.
+
+When CMU lacks a regular un-…-ing form or a word ending in a syllabic plural
+or third-person -s, the matcher can derive phones from a known base. For a
+split transcript this requires exact combined sounds, exact surrounding cue
+words and an internal position. These derived forms never expand the general
+endpoint dictionary.
+
+The general phonetic endpoint fallback requires the entire exact contiguous anchor prefix of at least
 four words, including at least four distinct words. The endpoint must remain
 within the last four tokens. The original structural route requires both
 pronunciations to share their first phone and final two phones, contain at least

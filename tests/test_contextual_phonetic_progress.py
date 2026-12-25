@@ -1,6 +1,7 @@
 import unittest
 
 from books_to_life.matching.effect_permission import EffectPermission
+from books_to_life.matching.phonetic_endpoint import child_spellings, inferred_cue_phones
 from books_to_life.matching.timely_matcher import TimelyEvidenceMatcher
 
 
@@ -28,6 +29,65 @@ def acquire_cue_prefix(matcher, anchor, *, completed=False):
 
 
 class ContextualPhoneticProgressTests(unittest.TestCase):
+    def test_child_spellings_are_directional_and_exclude_dictionary_collisions(self):
+        for word, variant in [('rabbit', 'wabbit'), ('little', 'wittle'), ('run', 'wun'),
+                              ('unblinking', 'unblinkin')]:
+            self.assertIn(variant, child_spellings(word))
+        for word, collision in [('red', 'wed'), ('light', 'wight'), ('star', 'tar')]:
+            self.assertNotIn(collision, child_spellings(word))
+        self.assertIn(('P', 'AW', 'N', 'S', 'IH', 'Z'), inferred_cue_phones('pounces'))
+        self.assertFalse(inferred_cue_phones('unknownzzzz'))
+
+    def test_two_internal_variants_keep_the_exact_ending_and_audio_confirmation(self):
+        anchor = 'bright birds run then hurry home'
+        tracker = TimelyEvidenceMatcher(manifest(anchor))
+        tracker.explain_matches = True
+        lead, _ = acquire_cue_prefix(tracker, anchor)
+        text = lead + 'bright birds wun den hurry home'
+        update = callback(tracker, text, 4)
+        self.assertTrue(update.triggered)
+        self.assertEqual(update.confirmations, 2)
+        self.assertEqual([(w.expected, w.heard) for w in update.cue_word_evidence if w.kind == 'sound'],
+                         [('run', 'wun'), ('then', 'den')])
+        self.assertFalse(callback(tracker, text, 5, completed=True).triggered)
+
+    def test_child_variants_need_exact_context_without_prompts_or_required_word_changes(self):
+        anchor = 'bright birds run then hurry home'
+        heard = 'bright birds wun den hurry home'.split()
+        cue = EffectPermission(dict(checkpoint_text=anchor), .8, [])
+        self.assertIsNone(cue.singapore_phrase_support(heard, 92, 6))
+        self.assertIsNone(cue.singapore_phrase_support(heard, 82, 5))
+        for word in ('run', 'then'):
+            required = EffectPermission(dict(checkpoint_text=anchor, required_words=[word]), .8, [])
+            self.assertIsNone(required.singapore_phrase_support(heard, 82, 6))
+        for text in ('repeat bright birds wun den hurry home', 'bright birds wun den hurry',
+                     'bright birds wun den hurry house', 'bright birds fun den hurry home',
+                     'bright birds wun never hurry home', 'bright birds wun den home hurry'):
+            with self.subTest(text=text):
+                self.assertIsNone(cue.singapore_phrase_support(text.split(), 82, len(text.split())))
+
+    def test_short_cue_requires_authored_lead_in_and_existing_alignment(self):
+        anchor = 'bright birds run home'
+        tracker = TimelyEvidenceMatcher(manifest(anchor))
+        lead, _ = acquire_cue_prefix(tracker, anchor)
+        heard = 'bright birds wun home'
+        self.assertTrue(callback(tracker, lead + heard, 4).triggered)
+        cue = EffectPermission(dict(checkpoint_text=anchor), .8, ['path', 'then'])
+        for prefix, size in [('road then ', 6), ('path then ', 4), ('', 4)]:
+            self.assertIsNone(cue.singapore_phrase_support((prefix + heard).split(), 82, size))
+
+    def test_inferred_split_needs_exact_context_and_cannot_end_a_cue(self):
+        anchor = 'the kitten pounces over bright silver leaves'
+        heard = 'the kitten pounce is over bright silver leaves'.split()
+        cue = EffectPermission(dict(checkpoint_text=anchor), .8, [])
+        self.assertIsNotNone(cue.phonetic_split_support(heard, 82))
+        for text in ('the kitten pounce at over bright silver leaves',
+                     'the kitten pounce is over bright silvers leaves',
+                     'never the kitten pounce is over bright silver leaves'):
+            self.assertIsNone(cue.phonetic_split_support(text.split(), 82))
+        endpoint = EffectPermission(dict(checkpoint_text='the bright silver kitten pounces'), .8, [])
+        self.assertIsNone(endpoint.phonetic_split_support('the bright silver kitten pounce is'.split(), 82))
+
     def test_grouped_sound_match_and_fuzzy_spelling_can_confirm_the_next_cue(self):
         anchor = 'the children quietly showed great patience'
         heard = 'the children quietly show great pay seance'
@@ -254,6 +314,55 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
         initial, _ = acquire_cue_prefix(revision, anchor)
         self.assertFalse(callback(revision, initial + variant, 3).triggered)
         self.assertFalse(callback(revision, initial + variant, 3).triggered)
+
+
+class SlowReadingTests(unittest.TestCase):
+    def read(self, parts, *, gap=5, cumulative=False):
+        tracker = TimelyEvidenceMatcher(manifest('bright rabbits follow little silver stars home'))
+        lead = 'we walked along a quiet path then'
+        callback(tracker, lead, 1)
+        callback(tracker, lead, 2, completed=True)
+        segments = []
+        updates = []
+        for i, part in enumerate([lead + ' bright rabbits follow', *parts]):
+            start = i * gap
+            segments.append(dict(start=start, end=start+1, text=part, completed=True))
+            text = ' '.join(s['text'] for s in segments)
+            snapshot = [dict(start=0, end=start+1, text=text, completed=False)] if cumulative else segments
+            updates.append(tracker.process(text, snapshot))
+        return tracker, updates
+
+    def test_sounded_out_words_resume_on_exact_endpoint_only_once(self):
+        for parts in (['lit', 'tle', 'sil', 'ver', 'stars', 'home'],
+                      ['lit', 'tle', 'sil', 'ver', 'stars', 'um', 'home'],
+                      ['lit', 'tle', 'sil', 'silver', 'stars', 'stars', 'home']):
+            with self.subTest(parts=parts):
+                tracker, updates = self.read(parts)
+                self.assertEqual([u.triggered for u in updates], [False] * len(parts) + [True])
+                self.assertEqual(tracker.triggered_checkpoint_ids, {'last'})
+                self.assertIn('lit', tracker._buffer)
+                self.assertFalse(tracker.process('home').triggered)
+
+    def test_cumulative_hypothesis_must_retain_the_prefix(self):
+        parts = ['lit', 'tle', 'sil', 'ver', 'stars']
+        _, updates = self.read([*parts, 'home'], cumulative=True)
+        self.assertEqual([u.triggered for u in updates], [False] * 6 + [True])
+        tracker, _ = self.read(parts, cumulative=True)
+        changed = 'we walked along a quiet path then bright birds left lit tle sil ver stars home'
+        self.assertFalse(callback(tracker, changed, 31).triggered)
+        self.assertFalse(tracker._slow_completion)
+
+    def test_slow_recovery_never_invents_a_word_or_uses_an_old_or_prompted_tail(self):
+        for parts, gap in [(['lit', 'tle', 'sil', 'ver', 'stars'], 5),
+                           (['lit', 'tle', 'sil', 'ver', 'stars', 'house'], 5),
+                           (['lit', 'tle', 'sil', 'ver', 'never', 'stars', 'home'], 5),
+                           (['lit', 'tle', 'sil', 'ver', 'say', 'stars', 'home'], 5),
+                           (['lit', 'tle', 'sil', 'ver', 'stars', 'home'], 14),
+                           (['lit', 'tle', 'sil', 'ver', 'stars', 'home'], 8)]:
+            with self.subTest(parts=parts, gap=gap):
+                tracker, updates = self.read(parts, gap=gap)
+                self.assertFalse(tracker._slow_completion)
+                self.assertFalse(any(u.triggered for u in updates))
 
 
 if __name__ == '__main__':

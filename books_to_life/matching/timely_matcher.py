@@ -5,7 +5,7 @@ from dataclasses import replace
 from books_to_life.matching.alignment_matcher import AlignmentSpan, AlignmentUpdate, align_words
 from books_to_life.matching.boundary_matcher import BoundaryEvidenceMatcher
 from books_to_life.matching.checkpoint_matcher import fuzz, normalize_text
-from books_to_life.matching.effect_permission import ARTICLES, EffectPermission, similar
+from books_to_life.matching.effect_permission import ARTICLES, READING_PROMPTS, EffectPermission, similar
 from books_to_life.matching.phonetic_endpoint import pronunciations
 from books_to_life.matching.word_boundaries import contiguous_boundary_match
 
@@ -27,6 +27,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     def __init__(self, *args, **kwargs):
         self._pending_effect = None
         self._checkpoint_prefix = None
+        self._slow_completion = False
         self._aside_prefix = None
         self._retry = None
         self._jump_candidate = None
@@ -38,6 +39,15 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         self._effect_permissions = {
             str(cp['id']): EffectPermission(cp, self.default_min_coverage, self.words[max(0, start-3):start])
             for cp, (start, end) in zip(self.checkpoints, self.checkpoint_ranges)}
+        # The book is immutable. Avoid three full-book scans per audio update.
+        starts = defaultdict(list)
+        for i, word in enumerate(self.words):
+            starts[word].append(i)
+        self._unique_cues = [
+            not any(i != start and self.words[i:i + end - start] == self.words[start:end]
+                    for i in starts[self.words[start]])
+            for start, end in self.checkpoint_ranges
+        ]
         self.suppressed_checkpoint_ids = set()
 
     @property
@@ -355,6 +365,8 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
                 allowed, reason = permission.permits(checkpoint_tail, word_evidence=words)
         if not allowed and not update.skipped_checkpoint_ids:
             evidence = self._phonetic_phrase_support(previous_index, previous_position, update.recovering,
+                                                     aligned_context=(update.alignment_start <= checkpoint_start - 2
+                                                                      and update.alignment_end == checkpoint_end),
                                                      word_evidence=words)
             if evidence:
                 allowed = True
@@ -495,7 +507,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             phrase = self.words[stop-5:stop]
             if stop-5 < start or len(set(phrase)) < 3:
                 continue
-            if sum(self.words[i:i+5] == phrase for i in range(len(self.words)-4)) != 1:
+            if len(self._landmarks.get(tuple(phrase), ())) != 1:
                 continue
             if any(tail[-(5+extra):-extra] == phrase for extra in (1,2)):
                 self._boundary_prefix = dict(scene=self.current_index,end=stop,time=self._audio_time,
@@ -608,12 +620,12 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             self._buffer, include_partial=include_partial, word_evidence=word_evidence,
         )
 
-    def _phonetic_phrase_support(self, index, position, recovering, *, word_evidence=None):
+    def _phonetic_phrase_support(self, index, position, recovering, *, aligned_context=False, word_evidence=None):
         start, end = self.checkpoint_ranges[index]
         if position <= 0 or end > position + self.window_words:
             return None
         anchor = self.words[start:end]
-        if sum(self.words[i:i + len(anchor)] == anchor for i in range(len(self.words) - len(anchor) + 1)) != 1:
+        if not self._unique_cues[index]:
             return None
         permission = self._effect_permissions[str(self.checkpoints[index]['id'])]
         threshold = self._threshold(index, recovering)
@@ -622,7 +634,10 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             evidence = permission.singapore_phrase_support(
                 self._buffer, threshold, len(self._segments[-1]['text'].split()), word_evidence=dialect_words,
             )
-            if evidence and len(anchor) >= self.minimum_words:
+            # A short cue can only grant permission after the ordinary alignment
+            # has already confirmed the larger span. Never create a short candidate.
+            short = aligned_context and len(anchor) == 4 and self.minimum_words <= 6
+            if evidence and (len(anchor) >= self.minimum_words or short):
                 spoken = self._buffer[-len(anchor):]
                 # An exact reading elsewhere in the book takes precedence over
                 # treating that same wording as a pronunciation variant here.
@@ -641,7 +656,8 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     def _alignment_candidates(self, low, high):
         candidates = self._checkpoint_alignment_candidates(low, high)
         start, end = self.checkpoint_ranges[self.current_index]
-        waiting, self._aside_completed = self._aside_continuation(start, end)
+        waiting, self._aside_completed = ((False, False) if self._slow_completion
+                                         else self._aside_continuation(start, end))
         if self._aside_completed and low <= start < end <= high:
             candidates.append(AlignmentSpan(start, end, 100.0, end-start, end-start))
         elif waiting and not self._effect_permissions[str(self.current_checkpoint['id'])].supports_anchor(self._buffer)[0]:
@@ -684,6 +700,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
                     start, end, 100 * matched / total, matched, total, required_confirmations=1,
                     partial_words=partial, word_evidence=tuple(enumerate(article_words or (), start)),
                 ))
+        self._slow_completion = low <= start < end <= high and self._slow_reading_completion(start, end)
         if self._continues_checkpoint() and low <= self._checkpoint_prefix['end'] < end <= high:
             candidates.append(AlignmentSpan(start, end, 100.0, len(anchor), len(anchor)))
         # Reading progress and effect permission share contextual phonetic
@@ -692,8 +709,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         endpoint_words = [] if self.explain_matches else None
         if (self.tracked_word_position > 0 and self.tracked_word_position >= start
                 and low <= start < end <= high and len(anchor) >= self.minimum_words
-                and sum(self.words[i:i+len(anchor)] == anchor
-                        for i in range(len(self.words)-len(anchor)+1)) == 1
+                and self._unique_cues[self.current_index]
                 and (partial := self._effect_permissions[str(self.current_checkpoint['id'])]
                     .supports_phonetic_anchor(self._buffer, include_partial=True, word_evidence=endpoint_words))):
             # Give the uncertain endpoint 0.75 word credit. Normal thresholds,
@@ -709,8 +725,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         split_words = [] if self.explain_matches else None
         if (self.tracked_word_position > 0 and self.tracked_word_position >= start
                 and low <= start < end <= high
-                and sum(self.words[i:i+len(anchor)] == anchor
-                        for i in range(len(self.words)-len(anchor)+1)) == 1):
+                and self._unique_cues[self.current_index]):
             permission = self._effect_permissions[str(self.current_checkpoint['id'])]
             score = permission.word_boundary_score(self._buffer, word_evidence=split_words)
             if score is not None:
@@ -734,10 +749,61 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
                               if s.end == end)
         return candidates
 
+    def _slow_reading_completion(self, start, end):
+        """Recover an exact suffix read in pieces after a verified, still-visible prefix."""
+        prefix = self._checkpoint_prefix
+        if (not prefix or not self._segments or not self._buffer or self._buffer[-1] != self.words[end-1]
+                or not self._unique_cues[self.current_index] or not 0 < self.tracked_word_position < end
+                or self.tracked_word_position < start
+                or not 0 < self._audio_time - prefix['audio_end'] <= 45
+                or not 0 < self._fresh_updates - prefix['update'] <= 12):
+            return False
+        suffix = self.words[prefix['end']:end]
+        if len(set(suffix) - ARTICLES) < 2:
+            return False
+        owner = next((i for i, s in enumerate(self._segments) if s['start'] == prefix['segment_start']), None)
+        if owner is None:
+            return False
+        segments = self._segments[owner:]
+        if any(not 0 <= b['start'] - a['end'] <= 12 for a, b in zip(segments, segments[1:])):
+            return False
+        offset = prefix['offset']
+        heard = ' '.join(s['text'] for s in segments).split()
+        boundary = offset + prefix['end'] - start
+        if (heard[offset:boundary] != self.words[start:prefix['end']]
+                or READING_PROMPTS.intersection(heard[max(0, offset-6):])):
+            return False
+        tail = heard[boundary:]
+        if not len(suffix) <= len(tail) <= len(suffix) + 3:
+            return False
+        # No substitutions, dropped book words or arbitrary intervening speech.
+        # A restart must be followed by the full word. Never assemble the endpoint.
+        j = 0
+        previous = heard[boundary-1]
+        for i, word in enumerate(suffix):
+            if j >= len(tail):
+                return False
+            token = tail[j]
+            if token != word and (token in {'um', 'uh', previous}
+                                  or (len(token) >= 2 and word.startswith(token))):
+                if j + 1 < len(tail) and tail[j+1] == word:
+                    j += 1
+            if tail[j] == word:
+                j += 1
+            elif (i < len(suffix)-1 and j + 1 < len(tail)
+                  and min(len(tail[j]), len(tail[j+1])) >= 2 and tail[j] + tail[j+1] == word):
+                j += 2
+            else:
+                return False
+            previous = word
+        return j == len(tail)
+
     def _continues_checkpoint(self):
         prefix = self._checkpoint_prefix
         if prefix is None or not self._segments:
             return False
+        if self._slow_completion:
+            return True
         _, end = self.checkpoint_ranges[self.current_index]
         suffix = self.words[prefix['end']:end]
         if len(set(suffix)) < 2:
@@ -778,7 +844,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             if (heard[offset:] == partial and len(set(partial)) >= 3
                     and not self._prompt_words.intersection(heard[max(0, offset-3):offset])):
                 self._checkpoint_prefix = dict(end=best.end, segment_start=segment['start'],
-                                        audio_end=segment['end'], offset=offset)
+                                        audio_end=segment['end'], offset=offset, update=self._fresh_updates)
         live = self._live_prefix(scene)
         prefix = self._boundary_prefix
         if (live and scene == target and best.end == end and self._ending_supported()
@@ -811,7 +877,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             context = self.words[best.end-5:best.end]
             if (len(context) == 5 and best.end-5 < start and len(set(context)) >= 4
                     and self._buffer[-5:] == context
-                    and sum(self.words[i:i+5] == context for i in range(len(self.words)-4)) == 1):
+                    and len(self._landmarks.get(tuple(context), ())) == 1):
                 self._boundary_prefix = dict(scene=target,end=best.end,time=self._audio_time,
                                              update=self._fresh_updates,text=tuple(self._buffer))
         return count

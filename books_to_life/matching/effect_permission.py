@@ -4,11 +4,12 @@ import math
 from books_to_life.matching.checkpoint_matcher import WordEvidence, fuzz, normalize_text
 from books_to_life.matching.phonetic_endpoint import (
     phonetic_endpoint_match, phonetic_split_match, phonetic_word_credit, pronunciations,
-    singapore_pronunciation_match,
+    child_spellings, inferred_cue_phones, singapore_pronunciation_match,
 )
 from books_to_life.matching.word_boundaries import PROMPT_WORDS, recent_boundary_matches
 
 ARTICLES = frozenset({'a', 'an', 'the'})
+READING_PROMPTS = PROMPT_WORDS | {'no', 'said', 'asked', 'skip', 'instead', 'wrong'}
 
 
 def similar(left, right, threshold=75):
@@ -80,6 +81,7 @@ class EffectPermission:
         self.required = [normalize_text(w) for w in required]
         # Load the shared lexicon before streaming callbacks start.
         pronunciations(self.anchor[-1])
+        self._child_spellings = tuple(child_spellings(word) for word in self.anchor)
         self.coverage = float(checkpoint.get('min_coverage', default_coverage))
         self.preceding = preceding_words
 
@@ -140,35 +142,54 @@ class EffectPermission:
                                      word_evidence=word_evidence)[0]
 
     def singapore_phrase_support(self, buffer, threshold, segment_word_count, *, word_evidence=None):
-        """Allow one pronunciation variant at the end of a single ASR segment."""
+        """Require a whole cue in one segment. New variants stay inside exact boundaries."""
         length = len(self.anchor)
         if min(len(buffer), segment_word_count) < length:
             return None
         start = len(buffer) - length
         window = buffer[start:]
         differences = [i for i, (word, heard) in enumerate(zip(self.anchor, window)) if word != heard]
-        if len(differences) != 1:
-            return None
-        index, = differences
-        reference, heard = self.anchor[index], window[index]
-        if (reference in self.required or reference in PROMPT_WORDS or heard in PROMPT_WORDS
-                or not singapore_pronunciation_match(reference, heard)):
+        if not 1 <= len(differences) <= 2:
             return None
         exact_content = {word for word, token in zip(self.anchor, window)
                          if word == token and word not in ARTICLES}
         prefix = buffer[max(0, start - 3):start]
-        if (len(exact_content) < 4
-                or (PROMPT_WORDS.intersection(prefix) and prefix != self.preceding[-len(prefix):])):
+        if PROMPT_WORDS.intersection(prefix) and prefix != self.preceding[-len(prefix):]:
             return None
-        score = 100 * (length - .25) / length
+        spelling_count = 0
+        for i in differences:
+            reference, heard = self.anchor[i], window[i]
+            if reference in self.required or reference in PROMPT_WORDS or heard in PROMPT_WORDS:
+                return None
+            if heard in self._child_spellings[i]:
+                spelling_count += 1
+            elif not singapore_pronunciation_match(reference, heard):
+                return None
+        if len(differences) > 1 and not spelling_count:
+            return None
+        if spelling_count or length == 4:
+            if (0 in differences or length - 1 in differences
+                    or READING_PROMPTS.intersection(buffer[-(length + 6):])
+                    or self.policy != 'one_shot'):
+                return None
+            if length == 4:
+                # A four-word cue needs two extra exact, authored words immediately
+                # before it in the same utterance. Never borrow an older segment.
+                if (len(differences) != 1 or segment_word_count < 6
+                        or len(prefix) < 2 or prefix[-2:] != self.preceding[-2:]):
+                    return None
+                exact_content.update(set(prefix[-2:]) - ARTICLES)
+        if len(exact_content) < 4:
+            return None
+        score = 100 * (length - .25 * len(differences)) / length
         if score < max(threshold, 100 * self.coverage):
             return None
         if word_evidence is not None:
             word_evidence[:] = [
-                WordEvidence(word, token, 'sound' if i == index else 'exact', .75 if i == index else 1.)
+                WordEvidence(word, token, 'sound' if i in differences else 'exact', .75 if i in differences else 1.)
                 for i, (word, token) in enumerate(zip(self.anchor, window))
             ]
-        return score, length, length, ((start + index, reference, .75),)
+        return score, length, length, tuple((start + i, self.anchor[i], .75) for i in differences)
 
     def phonetic_phrase_support(self, buffer, threshold, *, include_partial=False, word_evidence=None):
         """Find recent ordered phrase evidence, including a supported endpoint."""
@@ -262,7 +283,13 @@ class EffectPermission:
                        for expected, token in context):
                     continue
                 if not phonetic_split_match(word, left, right):
-                    continue
+                    # A derived pronunciation gets no edit distance or fuzzy context.
+                    if (i == 0 or i == cue_length - 1 or end != len(query)
+                            or READING_PROMPTS.intersection(query)
+                            or any(a != b for a, b in context)
+                            or not any(a + b in inferred_cue_phones(word)
+                                       for a in pronunciations(left) for b in pronunciations(right))):
+                        continue
                 credits = [fuzz.ratio(expected, token) / 100 for expected, token in context]
                 credits.insert(i, .75)
                 score = 100 * sum(credits) / cue_length

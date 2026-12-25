@@ -3,18 +3,23 @@
 ## Update the checkout
 
 - [ ] End the experience, stop the panel in its terminal, then save and close MapMap. Keep the local project and calibration under `output/`.
-- [ ] On an existing Windows installation, pull the update and **rebuild the operator panel** in PowerShell from the repository root. The input meter needs both the new Python server and the rebuilt panel. MapMap and the Nemotron model are unchanged. For a fresh installation, follow the [Windows setup guide](READING_POD_SETUP.md).
+- [ ] On an existing Windows installation, pull from the repository root in PowerShell. The [pronunciation and slow-reading changes](EFFECT_POLICIES.md#slow-reading-across-recognition-updates) run automatically in the Python tracker. No new model or MapMap installation is needed. For a fresh installation, follow the [Windows setup guide](READING_POD_SETUP.md).
 
   ```powershell
   git switch main
   git pull --ff-only origin main
   git rev-parse --short HEAD
   git rev-parse --short origin/main
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_contextual_phonetic_progress.py" -q
+  ```
+
+- [ ] Confirm the two commit IDs match and the tests report **OK**. If this PC already has the working **Input level** meter from `9a568a9`, skip the rebuild. Otherwise rebuild the operator panel before launching it.
+
+  ```powershell
   npm.cmd --prefix operator-panel ci
   npm.cmd --prefix operator-panel run build
   ```
 
-- [ ] Confirm the two commit IDs match and the build succeeded before launching the panel.
 - [ ] Check for the current private `recordings/library/stories/night_tiger/readers/night_tiger/checkpoints.json`. If missing or outdated, restore just that file from the private handoff ZIP at its archived path. Keep the manifest and the generated trigger sheet off GitHub.
 - [ ] To get the printable trigger sheet and both PNG packs, run `.\.venv\Scripts\python.exe scripts\reading-pod\export-night-tiger.py`. Open `output/Night-Tiger-PNGs/Night-Tiger-Spoken-Triggers.html` locally. The sheet shows the intended pairings from the bundled project.
 
@@ -41,3 +46,13 @@
 - [ ] Pay special attention to **19 (Cat Greeting)**, **21 (Tiger Pounce)** and **34 (tracking only)**. A simulated reading missed these checkpoints when words arrived in groups of four. Repeat this section with pauses and repeated phrases. Check for missed or duplicate cues and note the page and speech model if any fail.
 - [ ] Check whether photos 15, 24 or 28 contain narration the scans missed.
 - [ ] Retest projector lag with the same display settings and scrolling motion, first with MapMap closed and then showing the grid. Previously, CPU use measured 17.6% closed and 35.6% open, and unplugging the projector relieved the lag. Compare the connected conditions before changing the OSC timer.
+
+## Rehearse pauses and restarts before the supervised pilot
+
+Use the physical book, DJI mic and live projector. Start each separate attempt with **Reset experience** so a previous trigger cannot mask the result. The observations below came from simulated transcripts. Live recognition of Singaporean children aged 3–7 still needs testing.
+
+- [ ] Pause for 10 seconds, then 30 seconds just before the final trigger word. Finish the word and check that the scene plays once. On pages 19 and 21 the 30-second simulation needed one extra word.
+- [ ] Start the final word twice before finishing it. Watch for an early animation on the first syllable. In simulation, 9 of 14 scenes fired early. Try a repeated word, “um” and a restart together on **23 (Moth Pounce)**, which missed in that test.
+- [ ] Try skipping an internal word on **17 (Night Tiger Reveal)**. For the whole book, skipping one internal word per cue still triggered 13 of 14 scenes. Skipping two reduced that to 3 of 14.
+- [ ] Start a fresh run on page 19. Read several consecutive words and check that the panel finds the page without playing skipped scenes. Have an adult and child alternate reading. Check that unrelated conversation and repeated lines cause no extra effects.
+- [ ] For each problem, note the page, speech model, what appeared in the transcript and whether the effect was early, late, missed, duplicated or on the wrong page. Accept close pronunciations when the intended scene plays at the right time. Keep children's audio and transcripts private. Disable **Save recording** unless permissions cover audio capture. The panel still saves transcripts locally.
