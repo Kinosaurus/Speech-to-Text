@@ -10,6 +10,7 @@ const phases = {
   idle: 'Ready to start',
   starting: 'Connecting',
   listening: 'Listening',
+  jumping: 'Changing page',
   resetting: 'Resetting experience',
   ending: 'Ending session',
   ended: 'Session ended',
@@ -68,6 +69,27 @@ function Toggle({ label, description, checked, onChange, disabled }) {
       </span>
       <input type="checkbox" role="switch" checked={checked} onChange={onChange} disabled={disabled} />
     </label>
+  );
+}
+
+function PageJump({ pages, currentPage, disabled, onJump }) {
+  const [target, setTarget] = useState('');
+  return (
+    <fieldset className="page-jump" disabled={disabled}>
+      <legend>{currentPage == null ? 'Reading position' : `Current page ${currentPage}`}</legend>
+      <div className="page-jump-actions">
+        <select aria-label="Jump to page" value={target} onChange={(event) => setTarget(event.target.value)}>
+          <option value="">Select page</option>
+          {pages.map((page) => <option key={page} value={page}>Page {page}</option>)}
+        </select>
+        <button type="button" disabled={!target} aria-describedby="page-jump-help" onClick={() => {
+          onJump(Number(target));
+          setTarget('');
+        }}>Jump to page</button>
+      </div>
+      <small id="page-jump-help">The mic briefly reconnects and a new transcript starts.
+        Wait for <strong>Listening</strong> before reading. Played cues won’t repeat until you reset the experience.</small>
+    </fieldset>
   );
 }
 
@@ -354,11 +376,20 @@ function passagePlaybackLabel({ checkpoints }) {
   return localSound ? 'Local sounds only' : 'Tracking only';
 }
 
-function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus, matchEvidence, readingCheckpoint, listening,
+function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus, matchEvidence, readingCheckpoint, readingPage, listening,
   cueOptions, mapmapProject, canEditCues, cueEditingDisabled, assignmentMessage, onAssignCue, previewDisabled }) {
   const [editingCues, setEditingCues] = useState(false);
   const [currentPreview, setCurrentPreview] = useState(null);
   const previewPlayer = useRef(null);
+  const pageBox = useRef(null);
+  const currentPage = useRef(null);
+  useEffect(() => {
+    // Keep the operator's scroll position outside the passage intact.
+    const box = pageBox.current;
+    if (currentPage.current) box.scrollTop = currentPage.current.offsetTop - box.firstElementChild.offsetTop;
+    else if (!listening) box.scrollTop = 0;
+  }, [readingPage, listening]);
+
   const attachPreviewPlayer = useCallback((video) => {
     previewPlayer.current = video;
     return () => {
@@ -400,10 +431,13 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
       <div className="reading-columns">
         <section aria-labelledby="passage-title">
           <h3 id="passage-title">Reading passage</h3>
-          <div className="passage" tabIndex={0} aria-labelledby="passage-title">
+          <div className="passage" ref={pageBox} tabIndex={0} aria-labelledby="passage-title">
             {passage.pages.length
               ? passage.pages.map(({ page, text }) => (
-                <div key={page}><span className="page-label">Page {page}</span><p>{text}</p></div>
+                <div key={page} ref={page === readingPage ? currentPage : null}
+                  aria-current={page === readingPage ? 'page' : undefined}>
+                  <span className="page-label">Page {page}</span><p>{text}</p>
+                </div>
               ))
               : <p>Only checkpoint phrases are available for this passage.</p>}
           </div>
@@ -421,8 +455,8 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
       {assignmentMessage && <p className="cue-editor-note" role="status">{assignmentMessage}</p>}
       <ol className="checkpoints">
         {passage.checkpoints.map(({ id, checkpoint_text, page, playback, preview_url: previewUrl, mapmap_cue: assignedCue }) => {
-          const didFire = fired.includes(id);
-          const isCurrent = listening && id === readingCheckpoint;
+          const didFire = fired.includes(String(id));
+          const isCurrent = listening && String(id) === readingCheckpoint;
           const cueAvailable = cueOptions.some(({ id: cueId }) => cueId === assignedCue);
           const previewOpen = !previewDisabled && currentPreview === previewUrl && Boolean(previewUrl);
           return (
@@ -490,8 +524,9 @@ function App() {
   const [connectionError, setConnectionError] = useState('');
   const [actionError, setActionError] = useState('');
   const [connected, setConnected] = useState(false);
+  const sessionRevision = useRef(0);
   const canReset = ['starting', 'listening'].includes(session.phase);
-  const active = canReset || session.phase === 'resetting' || session.phase === 'ending';
+  const active = canReset || ['jumping', 'resetting', 'ending'].includes(session.phase);
   const busy = Boolean(pending) || session.mapmap?.state === 'starting';
   const selection = active ? session.settings || settings : settings;
   const microphone = selection.microphone ?? defaults.microphone;
@@ -510,6 +545,10 @@ function App() {
   const previewScenes = (catalog?.mapmap_cues ?? []).filter(({ id }) => !catalog?.mapmap_story || assignedScenes.has(id));
   const samePassage = session.settings?.passage === selection.passage;
   const fired = samePassage ? session.fired : [];
+  const pages = [...new Set((passage?.pages ?? []).map(({ page }) => page).filter(Number.isInteger))];
+  const currentPage = session.reading_page ?? passage?.checkpoints.find(({ id }) => String(id) === session.reading_checkpoint)?.page;
+  const connecting = session.phase === 'jumping' || session.phase === 'starting';
+  const readingPage = active ? (connecting ? session.start_page ?? currentPage : currentPage) : settings.start_page;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -527,7 +566,10 @@ function App() {
           });
           loaded = true;
         }
-        setSession(await request('/api/session', undefined, controller.signal));
+        const revision = sessionRevision.current;
+        const status = await request('/api/session', undefined, controller.signal);
+        // A slow poll must not undo a subsequent jump, reset, start or end.
+        if (revision === sessionRevision.current) setSession(status);
         setConnected(true);
         setConnectionError('');
       } catch (error) {
@@ -566,7 +608,9 @@ function App() {
   }, [refreshMicrophones]);
 
   function change(key, value) {
-    setSettings((current) => ({ ...current, [key]: value }));
+    setSettings((current) => ({
+      ...current, [key]: value, ...(key === 'passage' && { start_page: undefined }),
+    }));
     setActionError('');
     if (key === 'passage') {
       setAssignmentMessage('');
@@ -582,7 +626,9 @@ function App() {
     setProjectionMessage('');
     setAssignmentMessage('');
     try {
-      onSuccess(await request(path, body));
+      const result = await request(path, body);
+      if (path.startsWith('/api/session/')) sessionRevision.current += 1;
+      onSuccess(result);
     } catch (error) {
       setActionError(error.message);
     } finally {
@@ -673,6 +719,23 @@ function App() {
                   <small>Restart the panel after fixing the files.</small>
                 </details>
               )}
+              {!active && pages.length > 0 && (
+                <label className="field">
+                  <span>Start on page</span>
+                  <select value={settings.start_page ?? ''} onChange={(event) =>
+                    change('start_page', event.target.value === '' ? undefined : Number(event.target.value))}>
+                    <option value="">From the beginning</option>
+                    {pages.map((page) => <option key={page} value={page}>Page {page}</option>)}
+                  </select>
+                </label>
+              )}
+            </fieldset>
+            {active && pages.length > 0 && (
+              <PageJump key={passage.id} pages={pages} currentPage={readingPage}
+                disabled={!connected || !samePassage || busy || session.phase !== 'listening'}
+                onJump={(page) => act('/api/session/jump', { page, passage: passage.id }, setSession)} />
+            )}
+            <fieldset disabled={!catalog || busy || active}>
               <label className="field">
                 <span>Speech model</span>
                 <select value={selection.model} onChange={(event) => change('model', event.target.value)}>
@@ -730,7 +793,7 @@ function App() {
               onOpenMapMap={() => act('/api/mapmap/open', {}, (status) => {
                 setSession((current) => ({ ...current, mapmap: status }));
               })}
-              recognition={recognition} recognitionLabel={catalog?.models.find((item) => item.id === recognitionBackend)?.label} reading={active} serverDisabled={!connected || busy || serverBusy}
+              recognition={recognition} recognitionLabel={catalog?.models.find((item) => item.id === recognitionBackend)?.label} reading={active} serverDisabled={!connected || busy || serverBusy || session.phase === 'jumping'}
               onServer={(action) => act(`/api/recognition/${action}`, { model: recognitionBackend }, (status) => {
                 setSession((current) => ({ ...current, recognition: status }));
               })}
@@ -753,6 +816,7 @@ function App() {
               cueStatus={samePassage ? session.cue_status ?? {} : {}}
               matchEvidence={samePassage ? session.match_evidence ?? {} : {}}
               readingCheckpoint={samePassage ? session.reading_checkpoint : null}
+              readingPage={readingPage}
               listening={session.phase === 'listening'}
               cueOptions={catalog?.mapmap_cues ?? []} mapmapProject={catalog?.mapmap_project}
               canEditCues={!active && Boolean(catalog?.mapmap_project)} cueEditingDisabled={!connected || busy}

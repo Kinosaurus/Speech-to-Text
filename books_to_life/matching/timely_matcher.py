@@ -32,6 +32,8 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         self._retry = None
         self._jump_candidate = None
         self._landing_checkpoint = None
+        self._last_aligned_segment = None
+        self.start_word = None
         super().__init__(*args, **kwargs)
         self._landmarks = defaultdict(list)
         for end in range(self._landmark_words, len(self.words) + 1):
@@ -49,6 +51,19 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             for start, end in self.checkpoint_ranges
         ]
         self.suppressed_checkpoint_ids = set()
+
+    def start_at_page(self, page):
+        """Position a fresh recognition stream without manufacturing speech evidence."""
+        if type(page) is not int or page not in self.page_ranges:
+            raise ValueError('Choose a page in this book.')
+        if self._fresh_updates or self.start_word is not None:
+            raise ValueError('A page start requires a new recognition stream.')
+        start, _ = self.page_ranges[page]
+        self.start_word = start
+        self.tracked_word_position = start
+        self.current_index = next((i for i, (left, _) in enumerate(self.checkpoint_ranges)
+                                   if left >= start), len(self.checkpoints))
+        self.skipped_checkpoint_ids.update(str(cp['id']) for cp in self.checkpoints[:self.current_index])
 
     @property
     def completed(self):
@@ -73,7 +88,12 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     def process(self, transcript, segments=None):
         self._jump_handled = False
         previous_index = self.current_index
+        previous_position = self.tracked_word_position
         update = self._process_progress(transcript, segments)
+        if not update.duplicate:
+            # A timestamp change alone cannot renew old prefix evidence.
+            advanced = previous_position < self.tracked_word_position == update.alignment_end
+            self._last_aligned_segment = self._segments[-1] if segments and advanced else None
         if self._jump_handled:
             return update
         if self.current_index != previous_index:
@@ -89,11 +109,18 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     def _page_at(self, end):
         return next(page for page, (start, stop) in self.page_ranges.items() if start < max(1, end) <= stop)
 
+    @property
+    def tracked_page(self):
+        # Positions usually mark the end of a spoken word. A manual start is
+        # just before the first word, on the other side of the page boundary.
+        position = self.tracked_word_position
+        return self._page_at(position + 1 if position == self.start_word else position)
+
     def _is_page_jump(self, start, end):
         position = self.tracked_word_position
         if end <= position - self.minimum_words:
-            return end < position - self.backtrack_words or self._page_at(end) != self._page_at(position)
-        if start >= position and self._page_at(start + 1) != self._page_at(position):
+            return end < position - self.backtrack_words or self._page_at(end) != self.tracked_page
+        if start >= position and self._page_at(start + 1) != self.tracked_page:
             return True
         return start >= position + self.minimum_words and end > position + self.window_words
 
@@ -174,6 +201,9 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     def _commit_page_jump(self, start, end, prior_end, *, raw_landmark):
         self._jump_candidate = None
         self._landing_checkpoint = None
+        # Reacquired speech replaces the initial page boundary, even when
+        # the reader lands on the very last word of the preceding page.
+        self.start_word = None
         scene = self._scene(end)
         # A correction within the withheld checkpoint's page can bring the reader
         # back to that checkpoint. Keep its retry until they leave that page or reach
@@ -467,6 +497,14 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             return None
         checkpoint = self.checkpoints[self.current_index]
         start, end = self.checkpoint_ranges[self.current_index]
+        # A single provisional syllable must not commit a one-confirmation
+        # cue. Keep the preceding alignment available through a pause or
+        # restart. Multi-confirmation cues still need their first observation.
+        if (best.end == end and self.tracked_word_position >= max(1, start)
+                and self._segments and not self._segments[-1]['completed']
+                and (best.required_confirmations or checkpoint.get('stability', self.default_stability)) == 1
+                and self._effect_permissions[str(checkpoint['id'])].unfinished_endpoint(self._buffer)):
+            return next((span for span in candidates if span.end == end - 1), None)
         # Only resolve a near tie one word before the acquired NEXT endpoint.
         # Never reward a global jump, distant checkpoint, or unsupported anchor.
         if best.end != end-1 or self.tracked_word_position < start:
@@ -656,6 +694,19 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     def _alignment_candidates(self, low, high):
         candidates = self._checkpoint_alignment_candidates(low, high)
         start, end = self.checkpoint_ranges[self.current_index]
+        # A four-word page cannot supply the usual fifth word of context
+        # when it is the very first page selected. Only accept the whole
+        # unique page verbatim, with normal stability and permission checks.
+        if (self.start_word == start == self.tracked_word_position
+                and end - start < self.minimum_words and len(self._buffer) < self.minimum_words):
+            # The operator's page choice alone is not spoken context for a
+            # short pronunciation variant or a partial phrase.
+            if (self.minimum_words == 5 and end - start == 4 and end <= high
+                    and self._unique_cues[self.current_index] and self.page_ranges[self.tracked_page] == (start, end)
+                    and self._buffer == self.words[start:end]):
+                return align_words(self._buffer, self.words[start:end], start, 4, 1.0,
+                                   explain=self.explain_matches)
+            return []
         waiting, self._aside_completed = ((False, False) if self._slow_completion
                                          else self._aside_continuation(start, end))
         if self._aside_completed and low <= start < end <= high:
@@ -822,6 +873,33 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         return (appended[-len(suffix):] == suffix
                 and not self._negation_words.intersection(before_suffix))
 
+    def _grouped_completion(self, best, start, end):
+        """A newer batch may contain the complete cue plus up to three book words."""
+        previous = self._last_aligned_segment
+        position = self.tracked_word_position
+        if (not previous or previous['completed'] or self._recovering
+                or self.current_checkpoint.get('stability', self.default_stability) != 2
+                or not self._unique_cues[self.current_index]
+                or not start + 2 <= position < end <= best.end or not 2 <= best.end - position <= 4):
+            return False
+        segment = self._segments[-1]
+        if (segment['start'] != previous['start']
+                or not 0 < segment['end'] - previous['end'] <= self._permission_grace_seconds
+                or READING_PROMPTS.intersection(self._buffer[-16:])):
+            return False
+        # Short prefixes need book context. A unique five-word run must
+        # already have been spoken, and the new audio must extend it verbatim.
+        left = position - self._landmark_words
+        begin = min(start, left)
+        if left < 0 or best.start > begin:
+            return False
+        context = tuple(self.words[left:position])
+        prefix = self.words[begin:position]
+        return (len(set(context)) >= 4 and len(self._landmarks.get(context, ())) == 1
+                and previous['text'].split()[-len(prefix):] == prefix
+                and segment['text'] == previous['text'] + ' ' + ' '.join(self.words[position:best.end])
+                and self._effect_permissions[str(self.current_checkpoint['id'])].supports_anchor(self._buffer)[0])
+
     def _confirm_candidate(self, scene, best):
         target = self.current_index
         start,end = self.checkpoint_ranges[target]
@@ -856,6 +934,11 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             self._evidence_update = prefix['update']
             self._evidence_text = prefix['text']
             self._evidence_completed = False
+        if scene == target and self._pending_scene != scene and self._grouped_completion(best, start, end):
+            self._pending_scene = scene
+            self.confirmations = 1
+            self._evidence_end = self.tracked_word_position
+            self._evidence_time = self._last_aligned_segment['end']
         count = super()._confirm_candidate(scene,best)
         # Keep one extra prefix word of context for an ending like "lots of
         # steps". It still needs three distinct anchor words and an accepted

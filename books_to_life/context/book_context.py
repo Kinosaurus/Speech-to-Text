@@ -44,7 +44,10 @@ class BookContext:
     def refresh(self, force=False):
         position = getattr(self.matcher, "tracked_word_position", 0)
         hint_index = getattr(self.matcher, "hint_checkpoint_index", self.matcher.current_index)
-        index = min(hint_index, len(self.matcher.checkpoints) - 1)
+        # A manual start may even land after the last checkpoint. Do not
+        # prompt the recognizer with words from a page the operator skipped.
+        start_word = getattr(self.matcher, 'start_word', None)
+        index = hint_index if start_word is not None else min(hint_index, len(self.matcher.checkpoints) - 1)
         if not force and index == self._index and position < self._position + 16:
             return None
         self._index, self._position = index, position
@@ -67,7 +70,7 @@ class BookContext:
             automatic_prompt = None
         elif hasattr(self.matcher, "words"):
             # A short lookback retains context for corrections and unfinished ASR.
-            start = max(0, position - 8)
+            start = max(start_word or 0, position - 8)
             passage = " ".join(self.matcher.words[start:start + self.prompt_words])
             automatic_prompt = _bounded_words(passage, self.prompt_words, 480)
         else:

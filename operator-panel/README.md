@@ -41,7 +41,15 @@ The installed NeMo WSL environment supports both models. On a fresh PC, run
 download the pinned checkpoint into `model-cache/nemotron-nemo`. The panel also
 searches parent folders for the cache. Use `--nemotron-model` for a custom path.
 
-Choose the passage and model, configure hints and recording, then select **Start experience**. Wait for **Listening** before reading. The panel marks each checkpoint the matcher fires. **Reset experience** clears progress, restores the calibration grid, and starts listening again with the same settings. **End experience** stops capture. Transcripts are written locally under `output/operator-sessions`. Each start or reset creates a separate session folder and writes a WAV there only when **Save recording** is on.
+Choose the passage and model, configure hints and recording, then select **Start experience**. Wait for **Listening** before reading. The panel marks each checkpoint the matcher fires. **End experience** stops capture.
+
+### Starting or resuming on a page
+
+- Before a session, choose **Start on page** or leave **From the beginning** selected. Only pages in the selected book appear.
+- During reading, select a page and click **Jump to page**. The panel restores the grid and reconnects the mic with the same settings. Wait for **Listening** before speaking. The tracker and reading hints start at the selected page. Earlier scenes stay silent.
+- Jumping back lets you read a skipped cue. Cues that already played stay silent. **Reset experience** starts at the beginning and allows all cues to play again.
+
+Each start, jump or reset creates a separate folder in `output/operator-sessions` for the local transcript and an optional WAV when **Save recording** is on.
 
 ## Projection and calibration
 

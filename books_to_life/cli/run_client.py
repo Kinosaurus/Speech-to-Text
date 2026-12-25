@@ -3,6 +3,7 @@ import json
 import sys
 import argparse
 from datetime import datetime
+from threading import Event, Thread
 
 from books_to_life.matching.checkpoint_matcher import CheckpointMatcher, MATCHING_ENGINE
 from books_to_life.matching.alignment_matcher import AlignmentMatcher
@@ -40,6 +41,8 @@ def read_optional_text(parser, inline_value, file_value, label):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--stop-on-stdin-close', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--start-page', type=int,
+                        help='Start split tracking and reading hints on this book page.')
     parser.add_argument('--live-transcript', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--list_input_devices', action='store_true',
                         help='List microphone names and indexes without connecting to the server.')
@@ -238,6 +241,9 @@ if __name__ == '__main__':
     transcription_callback = None
     sound_player = None
     book_context = None
+    stopping = Event() if args.stop_on_stdin_close else None
+    if args.start_page is not None and (not args.checkpoints or args.matching_mode != 'split'):
+        parser.error('--start-page requires --checkpoints and --matching_mode split.')
     print(f"[ASR] Requested model={args.model}, language={args.lang}, VAD={not args.no_vad}")
     if args.checkpoints:
         try:
@@ -247,6 +253,8 @@ if __name__ == '__main__':
                 threshold=args.checkpoint_threshold,
                 stability=args.checkpoint_stability,
             )
+            if args.start_page is not None:
+                checkpoint_matcher.start_at_page(args.start_page)
         except ValueError as error:
             parser.error(str(error))
 
@@ -299,7 +307,13 @@ if __name__ == '__main__':
                 panel_update = transcript_evidence.update(live_text, getattr(checkpoint_matcher, '_buffer', ()), update)
                 checkpoint = checkpoint_matcher.current_checkpoint
                 panel_update['reading_checkpoint'] = str(checkpoint['id']) if checkpoint is not None else None
+                if args.matching_mode == 'split':
+                    panel_update['reading_page'] = checkpoint_matcher.tracked_page
                 print('[PANEL_TRANSCRIPT] ' + json.dumps(panel_update), flush=True)
+            # End can still show the final transcript. A closing stream must
+            # never start a sound or send fresh hints during a page change.
+            if stopping is not None and stopping.is_set():
+                return
             if book_context:
                 hints = book_context.refresh()
                 if hints is not None:
@@ -375,9 +389,6 @@ if __name__ == '__main__':
         if args.stop_on_stdin_close:
             import _thread
             import os
-            from threading import Event, Thread
-
-            stopping = Event()
             capturing = Event()
             def stop_when_parent_closes():
                 # A pending buffered read holds stdin's lock at interpreter shutdown
@@ -388,9 +399,6 @@ if __name__ == '__main__':
                     _thread.interrupt_main()
 
             Thread(target=stop_when_parent_closes, daemon=True).start()
-        else:
-            stopping = None
-
         try:
             microphone = configure_microphone(client, args.input_device, args.audio_chunk)
             label = microphone['label'] if args.stop_on_stdin_close else microphone_label(client.p, microphone)

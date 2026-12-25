@@ -100,6 +100,15 @@ class EffectPermission:
             return True, None
         return supported, reason
 
+    def unfinished_endpoint(self, buffer):
+        """A literal prefix is provisional unless the ending has independent support."""
+        if self.policy != 'one_shot' or not self.supports_endpoint_fragment(buffer):
+            return False
+        expected, heard = self.anchor[-1], buffer[-1]
+        return not (phrase_word_credit(expected, heard)
+                    or singapore_pronunciation_match(expected, heard)
+                    or self.supports_anchor(buffer, allow_phonetic_endpoint=True, allow_word_boundaries=True)[0])
+
     def supports_endpoint_fragment(self, buffer, *, word_evidence=None):
         """Accept a recent partial ending when the preceding cue is clear."""
         endpoint = self.anchor[-1]

@@ -77,7 +77,13 @@ def load_passages(*, book_errors=None):
             if not isinstance(data, dict) or not isinstance(data.get('title'), str) or not data['title'].strip():
                 raise ValueError('Book manifest must be an object with a non-empty title.')
             matcher = TimelyEvidenceMatcher(data)
-            passage = {'id': story, 'title': data['title'], 'pages': data['pages'], 'checkpoints': matcher.checkpoints}
+            # Some imported checkpoints have word ranges but no explicit page.
+            for checkpoint, (start, _) in zip(matcher.checkpoints, matcher.checkpoint_ranges):
+                if checkpoint.get('page') is None:
+                    checkpoint['page'] = next(number for number, (left, right) in matcher.page_ranges.items()
+                                              if left <= start < right)
+            passage = {'id': story, 'title': data['title'], 'pages': sorted(data['pages'], key=lambda p: p['page']),
+                       'checkpoints': matcher.checkpoints}
             # Reject nonfinite numbers and invalid Unicode before serving the catalog.
             json.dumps(passage, ensure_ascii=False, allow_nan=False).encode('utf-8')
         except (OSError, ValueError, TypeError, OverflowError, RecursionError) as error:
@@ -87,6 +93,13 @@ def load_passages(*, book_errors=None):
             continue
         passages[story] = (manifest, passage)
     return passages
+
+
+def page_checkpoint_index(passage, page):
+    if type(page) is not int or not any(item['page'] == page for item in passage['pages']):
+        raise ValueError('Choose a page in the selected book.')
+    checkpoints = passage['checkpoints']
+    return next((i for i, item in enumerate(checkpoints) if item['page'] >= page), len(checkpoints))
 
 
 def cue_preview_url(passage, checkpoint):
@@ -210,7 +223,7 @@ class Sessions:
                                              self.probe_recognition, **(recognition_options or {}))
         self.state = {'phase': 'idle', 'fired': [], 'message': '', 'settings': None,
                       'transcript': '', 'partial': [], 'scores': {}, 'cue_status': {}, 'match_evidence': {},
-                      'reading_checkpoint': None}
+                      'reading_checkpoint': None, 'reading_page': None, 'start_page': None}
         self.story_project = StoryProject(story_directory, cue.project, cue.port) if story_directory else None
         self.mapmap_application = None
         if self.story_project:
@@ -228,11 +241,12 @@ class Sessions:
     def status(self):
         with self.lock:
             return {**self.state, 'fired': self.state['fired'][:], 'scores': self.state['scores'].copy(),
-                    'recognition': self.recognition.snapshot(),
+                    # A readiness probe can block a reconnect to the single-client server.
+                    'recognition': self.recognition.snapshot(refresh=self.process is None),
                     'mapmap': self.mapmap_application.snapshot() if self.mapmap_application else None,
                     'cue_status': self.state['cue_status'].copy(),
-                      'match_evidence': self.state['match_evidence'].copy(),
-                      'message': self.state['message'] or (self.cue.playback_error if self.cue else '') or ''}
+                    'match_evidence': self.state['match_evidence'].copy(),
+                    'message': self.state['message'] or (self.cue.playback_error if self.cue else '') or ''}
 
     def microphone_levels(self):
         """Stream the latest peak only. Never hold the session lock during HTTP writes."""
@@ -288,12 +302,16 @@ class Sessions:
         return {checkpoint: cues[cue_id] for checkpoint, cue_id in self.assignments.get(passage, {}).items()
                 if cue_id in cues}
 
-    def next_projection_video(self, passage, cues, after=None):
+    def next_projection_video(self, passage, cues, after=None, *, start_index=0, played=()):
         checkpoints = self.passages[passage][1]['checkpoints']
         current = cues.get(after)
-        position = next((i for i, item in enumerate(checkpoints) if str(item['id']) == after), -1)
-        for checkpoint in checkpoints[position + 1:]:
-            cue = cues.get(str(checkpoint['id']))
+        if after is not None:
+            start_index = next((i + 1 for i, item in enumerate(checkpoints) if str(item['id']) == after), 0)
+        for checkpoint in checkpoints[start_index:]:
+            ident = str(checkpoint['id'])
+            if ident in played:
+                continue
+            cue = cues.get(ident)
             if cue and cue.hold_seconds is not None and cue != current:
                 return cue
         return None
@@ -537,7 +555,7 @@ class Sessions:
             except (KeyError, TypeError, IndexError) as error:
                 raise ValueError('The saved MapMap project has an invalid wall layout.') from error
 
-    def start(self, settings):
+    def start(self, settings, *, played=()):
         if not isinstance(settings, dict):
             raise ValueError('Choose a passage and model.')
         passage, model, level = (settings.get(field) for field in ('passage', 'model', 'strength'))
@@ -555,6 +573,9 @@ class Sessions:
 
         manifest, passage_data = self.passages[passage]
         checkpoints = passage_data['checkpoints']
+        start_page = settings.get('start_page')
+        index = page_checkpoint_index(passage_data, start_page) if start_page is not None else 0
+        skipped = {str(cp['id']): 'Skipped' for cp in checkpoints[:index] if str(cp['id']) not in played}
         _, default_port, supports_hints = MODELS[model]
         hints = hints and supports_hints
         folder = ROOT / 'output/operator-sessions' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
@@ -568,6 +589,8 @@ class Sessions:
             '--transcript_file', str(folder / 'transcript.srt'),
         ]
         command += microphone_arguments(model)
+        if start_page is not None:
+            command += ['--start-page', str(start_page)]
         if microphone != 'default':
             command += ['--input_device', microphone]
         if save:
@@ -592,22 +615,29 @@ class Sessions:
             if self.story_project:
                 _, ready = self.prepare_story(passage, check_mapmap_listener(self.cue.port))
             projection_cues = self.mapmap_cues(passage)
-            for checkpoint, cue in projection_cues.items():
-                if cue.has_audio and ready:
-                    command += ['--mute-checkpoint-sound', checkpoint]
+            # A fresh client has a fresh sound player. Keep already played
+            # effects silent even when the operator goes back several pages.
+            muted = set(played)
+            if ready:
+                muted.update(key for key, cue in projection_cues.items() if cue.has_audio)
+            for checkpoint in sorted(muted):
+                command.append(f'--mute-checkpoint-sound={checkpoint}')
             if self.cue:
                 self.cue.reset()
                 if self.story_project and ready:
-                    self.cue.preload(self.next_projection_video(passage, projection_cues))
+                    self.cue.preload(self.next_projection_video(passage, projection_cues,
+                                                                start_index=index, played=played))
             self.process = subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, encoding='utf-8', errors='replace',
             )
             self.mic_sample = None
             self.state = {
-                'phase': 'starting', 'fired': [], 'message': '', 'transcript': '', 'microphone': None,
-                'partial': [], 'scores': {}, 'cue_status': {}, 'match_evidence': {},
-                'reading_checkpoint': str(checkpoints[0]['id']) if checkpoints else None,
+                'phase': 'starting', 'fired': list(played), 'message': '', 'transcript': '', 'microphone': None,
+                'partial': [], 'scores': {}, 'cue_status': skipped, 'match_evidence': {},
+                'reading_checkpoint': str(checkpoints[index]['id']) if index < len(checkpoints) else None,
+                'reading_page': start_page or next((p['page'] for p in passage_data.get('pages', [])), None),
+                'start_page': start_page,
                 'settings': {'passage': passage, 'model': model, 'strength': level,
                              'hints': hints, 'save': save, 'microphone': microphone},
             }
@@ -624,6 +654,20 @@ class Sessions:
             if self.process is None or self.state['phase'] not in ('starting', 'listening'):
                 raise ValueError('Start an experience before resetting it.')
             self.stop_capture('resetting')
+
+    def jump(self, body):
+        with self.lock:
+            if self.process is None or self.state['phase'] != 'listening':
+                raise ValueError('Wait for the experience to be listening before jumping.')
+            passage = self.state['settings']['passage']
+            if not isinstance(body, dict) or body.get('passage') != passage:
+                raise ValueError('Choose a page in the active book.')
+            page = body.get('page')
+            page_checkpoint_index(self.passages[passage][1], page)
+            # Reconnect only the client. This drops pending words, stale audio
+            # and the previous decoder context before seeding the new hints.
+            self.state['start_page'] = page
+            self.stop_capture('jumping')
 
     def stop_capture(self, phase):
         self.state['phase'] = phase
@@ -648,12 +692,14 @@ class Sessions:
                 if raw.startswith(TRANSCRIPT_PREFIX):
                     update = json.loads(raw[len(TRANSCRIPT_PREFIX):])
                     with self.lock:
-                        if self.state['phase'] == 'resetting':
+                        if self.state['phase'] in ('resetting', 'jumping'):
                             continue
                         self.state['transcript'] = update['text']
                         self.state['partial'] = update['partial']
                         if 'reading_checkpoint' in update:
                             self.state['reading_checkpoint'] = update['reading_checkpoint']
+                        if 'reading_page' in update:
+                            self.state['reading_page'] = update['reading_page']
                         checkpoint = update['checkpoint']
                         terminal = (checkpoint in self.state['fired'] or
                                     self.state['cue_status'].get(checkpoint) in ('Skipped', 'Checkpoint withheld'))
@@ -663,16 +709,18 @@ class Sessions:
                             if update.get('evidence'):
                                 self.state['match_evidence'][checkpoint] = update['evidence']
                         for ident in update.get('skipped', ()):
-                            self.state['cue_status'][ident] = 'Skipped'
+                            if ident not in self.state['fired']:
+                                self.state['cue_status'][ident] = 'Skipped'
                         for ident in update.get('suppressed', ()):
-                            self.state['cue_status'][ident] = 'Checkpoint withheld'
-                        if update.get('pending'):
+                            if ident not in self.state['fired']:
+                                self.state['cue_status'][ident] = 'Checkpoint withheld'
+                        if update.get('pending') and update['pending'] not in self.state['fired']:
                             self.state['cue_status'][update['pending']] = 'Checking ending'
                     continue
                 if line.startswith('[STARTUP]') or re.match(r'^(?:\w+Error:|run_client\.py: error:)', line):
                     failure = line[:300]
                 with self.lock:
-                    if self.state['phase'] in ('ending', 'resetting'):
+                    if self.state['phase'] in ('ending', 'resetting', 'jumping'):
                         continue
                     if raw.startswith(MICROPHONE_PREFIX):
                         self.state['microphone'] = raw[len(MICROPHONE_PREFIX):].strip()
@@ -684,7 +732,8 @@ class Sessions:
                         self.state['cue_status'].pop(trigger[1], None)
                         if trigger[1] in mapmap_cues:
                             try:
-                                next_cue = self.next_projection_video(passage, mapmap_cues, after=trigger[1])
+                                next_cue = self.next_projection_video(passage, mapmap_cues, after=trigger[1],
+                                                                      played=self.state['fired'])
                                 self.cue.play(mapmap_cues[trigger[1]], self.fade_ms, next_cue=next_cue)
                             except OSError as error:
                                 self.state['message'] = f'MapMap scene failed. {error}'
@@ -692,9 +741,13 @@ class Sessions:
         process.stdin.close()
         with self.lock:
             self.process = None
-            if self.state['phase'] == 'resetting':
+            if self.state['phase'] in ('resetting', 'jumping'):
                 try:
-                    self.start(self.state['settings'])
+                    if self.state['phase'] == 'jumping':
+                        self.start({**self.state['settings'], 'start_page': self.state['start_page']},
+                                   played=self.state['fired'])
+                    else:
+                        self.start(self.state['settings'])
                 except (OSError, ValueError) as error:
                     self.state.update(phase='error', message=f'Could not restart the experience. {error}')
                 return
@@ -802,6 +855,8 @@ class PanelHandler(SimpleHTTPRequestHandler):
                 self.sessions.end()
             elif self.path == '/api/session/reset':
                 self.sessions.reset()
+            elif self.path == '/api/session/jump':
+                self.sessions.jump(body)
             elif self.path in ('/api/recognition/start', '/api/recognition/restart'):
                 result = self.sessions.recognition_action(self.path.rsplit('/', 1)[1], body.get('model'))
             elif self.path == '/api/mapmap/open':

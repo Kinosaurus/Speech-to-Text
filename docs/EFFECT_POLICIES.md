@@ -24,6 +24,14 @@ can fire if the reader actually reads its phrase and meets the confirmation
 requirements. Rewinding preserves the session's fired, skipped, and withheld
 checkpoint history.
 
+**Start on page** and **Jump to page** open a fresh recognition stream at
+the selected page. The panel remembers played cues across manual jumps.
+Skipped cues can play if the operator returns to their page and the reader
+reads them. Selecting a page by itself never plays a cue. With the default
+five-word minimum, a unique four-word page can supply the first match only
+when the whole page is one checkpoint and all four words match exactly.
+The configured confirmation and effect checks still apply.
+
 ## One-shot effects: conservative default
 
 An alignment reaching a later position no longer automatically grants a
@@ -91,7 +99,28 @@ bounds, provided its text is unique in the book. Exact groups receive full
 credit in book-word units, and fuzzy words contribute their spelling scores.
 The normal confirmation rules still apply.
 
+## When several words arrive together
+
+For a cue requiring two confirmations, the preceding update can provide
+the first one. The tracker must have advanced at least two words into the
+next cue. The final five words of that update must form a unique sequence
+in the book with at least four distinct words. The cue must also be unique.
+
+The next update must extend the same unfinished segment by two to four
+exact book words within two seconds of new audio. It must keep the original
+text, finish the cue and match any following words in that batch. The
+tracker can then fire on the update containing the ending. It never waits
+for the two seconds to elapse. Rewrites, prompts, ambiguous positions and
+changes to timestamps alone cannot supply this extra confirmation. The
+ordinary score, coverage and effect checks still apply.
+
 ## Slow reading across recognition updates
+
+For a one-shot cue requiring one confirmation, a provisional transcript
+ending in just the beginning of the final word can hold progress at the
+preceding word. This guard applies when the cue prefix is clear and the
+fragment has no independent spelling, pronunciation or phrase support.
+Cues that require multiple confirmations retain the first observation.
 
 After an exact prefix of at least three distinct words, the matcher can recognize
 the rest of a unique current cue across several updates. The prefix must remain

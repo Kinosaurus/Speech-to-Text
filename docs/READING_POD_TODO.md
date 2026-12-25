@@ -11,9 +11,12 @@
   git rev-parse --short HEAD
   git rev-parse --short origin/main
   .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_contextual_phonetic_progress.py" -q
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_manual_page_jump.py" -q
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unfinished_endpoint.py" -q
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_grouped_completion.py" -q
   ```
 
-- [ ] Confirm the two commit IDs match and the tests report **OK**. If this PC already has the working **Input level** meter from `9a568a9`, skip the rebuild. Otherwise rebuild the operator panel before launching it.
+- [ ] Confirm the two commit IDs match and the tests report **OK**. Rebuild the panel for the page controls even if the input meter already works. Run the first command only if the panel dependencies are missing or have changed.
 
   ```powershell
   npm.cmd --prefix operator-panel ci
@@ -41,9 +44,10 @@
 
 ## Read The Night Tiger
 
-- [ ] Switch back to **The Night Tiger**, confirm the selected project has loaded and start a new experience.
+- [ ] Switch back to **The Night Tiger** and confirm the selected project has loaded. Set **Start on page** to **Page 19**. Start the experience and wait for **Listening**. Check that earlier scenes stay silent and that reading the cue plays Cat Greeting once.
+- [ ] Choose **Page 17** and click **Jump to page**. Wait for **Listening**, read the complete page and check Night Tiger Reveal. Return to page 19 and read it again. Cat Greeting should stay silent because it already played. Click **Reset experience** to clear played cues and return to the beginning.
 - [ ] Read *The Night Tiger* from the printed book at a natural pace. Check all 28 narration checkpoints. Watch the projection and listen for each of the 14 video and sound pairings. The panel can count a trigger even if MapMap is offline. Check volume, crossfades and final grid reset.
-- [ ] Pay special attention to **19 (Cat Greeting)**, **21 (Tiger Pounce)** and **34 (tracking only)**. A simulated reading missed these checkpoints when words arrived in groups of four. Repeat this section with pauses and repeated phrases. Check for missed or duplicate cues and note the page and speech model if any fail.
+- [ ] Pay special attention to **11 (tracking only)**, **19 (Cat Greeting)**, **21 (Tiger Pounce)** and **34 (tracking only)**. These previously missed checkpoints now fire in clean simulated readings with one to four words per update. Verify live timing with the actual mic. Read through the trigger into the next few words, then repeat with pauses and restarts. Note the page and speech model for any early, late, missed or duplicate cues.
 - [ ] Check whether photos 15, 24 or 28 contain narration the scans missed.
 - [ ] Retest projector lag with the same display settings and scrolling motion, first with MapMap closed and then showing the grid. Previously, CPU use measured 17.6% closed and 35.6% open, and unplugging the projector relieved the lag. Compare the connected conditions before changing the OSC timer.
 
@@ -52,7 +56,7 @@
 Use the physical book, DJI mic and live projector. Start each separate attempt with **Reset experience** so a previous trigger cannot mask the result. The observations below came from simulated transcripts. Live recognition of Singaporean children aged 3–7 still needs testing.
 
 - [ ] Pause for 10 seconds, then 30 seconds just before the final trigger word. Finish the word and check that the scene plays once. On pages 19 and 21 the 30-second simulation needed one extra word.
-- [ ] Start the final word twice before finishing it. Watch for an early animation on the first syllable. In simulation, 9 of 14 scenes fired early. Try a repeated word, “um” and a restart together on **23 (Moth Pounce)**, which missed in that test.
+- [ ] Start the final word twice before finishing it. Watch for an early animation on the first syllable. In a simulated replay with repeated half-words, early scenes fell from 9 of 14 to 1 of 14. **29 (Skyward)** still fired early. Try a repeated word, “um” and a restart together on **23 (Moth Pounce)**, which missed in that test.
 - [ ] Try skipping an internal word on **17 (Night Tiger Reveal)**. For the whole book, skipping one internal word per cue still triggered 13 of 14 scenes. Skipping two reduced that to 3 of 14.
-- [ ] Start a fresh run on page 19. Read several consecutive words and check that the panel finds the page without playing skipped scenes. Have an adult and child alternate reading. Check that unrelated conversation and repeated lines cause no extra effects.
+- [ ] Test automatic recovery separately. Click **Reset experience** and read directly from page 19 without using the page controls. Check that the panel finds the page without playing skipped scenes. Have an adult and child alternate reading. Check that unrelated conversation and repeated lines cause no extra effects.
 - [ ] For each problem, note the page, speech model, what appeared in the transcript and whether the effect was early, late, missed, duplicated or on the wrong page. Accept close pronunciations when the intended scene plays at the right time. Keep children's audio and transcripts private. Disable **Save recording** unless permissions cover audio capture. The panel still saves transcripts locally.

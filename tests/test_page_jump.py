@@ -55,6 +55,21 @@ def feed(matcher, text, end, *, start=0):
 
 
 class PageJumpTests(unittest.TestCase):
+    def test_rewind_to_last_word_before_a_manual_start_reports_previous_page(self):
+        book = story()
+        matcher = TimelyEvidenceMatcher(book)
+        matcher.start_at_page(3)
+        later = book['pages'][2]['text'].split()
+        feed(matcher, ' '.join(later[:8]), 1)
+        feed(matcher, ' '.join(later[:10]), 2)
+        previous = book['pages'][1]['text'].split()[-7:]
+        feed(matcher, ' '.join(previous[:-1]), 3, start=2)
+        update = feed(matcher, ' '.join(previous), 4, start=2)
+        self.assertEqual(update.page, 2)
+        self.assertEqual(matcher.tracked_page, 2)
+        self.assertEqual(matcher.tracked_word_position, matcher.page_ranges[3][0])
+        self.assertFalse(update.triggered)
+
     def test_unique_five_word_landmark_can_start_a_silent_jump(self):
         matcher = TimelyEvidenceMatcher(story())
         words = LATER_PASSAGE.split()

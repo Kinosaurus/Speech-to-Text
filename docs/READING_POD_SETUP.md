@@ -62,6 +62,14 @@ same WSL environment at the project root, then select Parakeet NeMo in the panel
    silver seed beside the old gate.” Confirm the Silver Seed video and its
    soundtrack play once. **End experience** returns projection to the grid.
 
+To begin partway through a story, choose **Start on page** before starting.
+During a session, select the page and click **Jump to page**. Pause until
+**Listening** returns. The mic reconnects, the transcript starts fresh and
+previously played cues stay silent. **Reset experience** clears progress and
+starts from the beginning. If the page selector is missing after an update,
+rebuild with `npm.cmd --prefix operator-panel run build`, restart the panel
+and refresh the browser with **Ctrl+F5**.
+
 The panel initializes a writable `output/reading-pod/Reading Pod.mmp` from the
 tracked template. Scene and calibration paths are relative to the checkout.
 Saved layouts and scene assignments under `output/` survive setup and pulls. The
