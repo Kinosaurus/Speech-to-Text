@@ -1,11 +1,13 @@
 """Bounded next-anchor recovery without lowering global match requirements."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import replace
 
 from books_to_life.matching.alignment_matcher import AlignmentSpan, AlignmentUpdate, align_words
 from books_to_life.matching.boundary_matcher import BoundaryEvidenceMatcher
 from books_to_life.matching.checkpoint_matcher import fuzz, normalize_text
-from books_to_life.matching.effect_permission import ARTICLES, READING_PROMPTS, EffectPermission, similar
+from books_to_life.matching.effect_permission import (
+    ARTICLES, READING_PROMPTS, EffectPermission, anchor_word_evidence, similar,
+)
 from books_to_life.matching.phonetic_endpoint import pronunciations
 from books_to_life.matching.word_boundaries import contiguous_boundary_match
 
@@ -16,8 +18,18 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
     _permission_grace_seconds = 2.0
     _permission_grace_updates = 4
     _landmark_words = 5
+    # Ten exact words out of twelve clear the default score and coverage
+    # without assigning any credit to the two missing positions.
+    _gap_context = 12
+    _gap_seconds = 4.0
     _prompt_words = {'not', 'never', 'dont', "don't", 'say', 'repeat'}
     _negation_words = {'not', 'never', 'dont', "don't"}
+    _unsafe_omissions = READING_PROMPTS | {
+        'cannot', 'without', 'neither', 'nor', 'nobody', 'nothing', 'none', 'unless',
+        'hardly', 'scarcely', 'aint', 'neednt', 'cant', 'wont', 'isnt', 'arent',
+        'wasnt', 'werent', 'didnt', 'doesnt', 'couldnt', 'wouldnt', 'shouldnt',
+        'mustnt', 'havent', 'hasnt', 'hadnt',
+    }
 
     @staticmethod
     def _default_window_words(book_word_count):
@@ -33,6 +45,8 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         self._jump_candidate = None
         self._landing_checkpoint = None
         self._last_aligned_segment = None
+        self._gap_prefix = None
+        self._gap_match = None
         self.start_word = None
         super().__init__(*args, **kwargs)
         self._landmarks = defaultdict(list)
@@ -50,6 +64,19 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
                     for i in starts[self.words[start]])
             for start, end in self.checkpoint_ranges
         ]
+        # Six words leave two on each side of the gap. From ten words
+        # onward the normal coverage rule already permits two omissions.
+        # Different cues may become identical after the same deletion.
+        shortened = Counter(
+            tuple(self.words[start:gap] + self.words[gap+2:end])
+            for start, end in self.checkpoint_ranges if 6 <= end-start <= 9
+            for gap in range(start + 2, end - 3)
+        )
+        self._unique_shortened = {
+            text for text, count in shortened.items()
+            if count == 1 and len(set(text)) >= 4 and text[-1] not in text[:-1]
+            and not any(tuple(self.words[i:i+len(text)]) == text for i in starts[text[0]])
+        }
         self.suppressed_checkpoint_ids = set()
 
     def start_at_page(self, page):
@@ -87,6 +114,7 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
 
     def process(self, transcript, segments=None):
         self._jump_handled = False
+        self._gap_match = None
         previous_index = self.current_index
         previous_position = self.tracked_word_position
         update = self._process_progress(transcript, segments)
@@ -94,6 +122,11 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             # A timestamp change alone cannot renew old prefix evidence.
             advanced = previous_position < self.tracked_word_position == update.alignment_end
             self._last_aligned_segment = self._segments[-1] if segments and advanced else None
+            if (self._jump_handled or self.current_index != previous_index or not segments
+                    or update.ambiguous or update.recovering):
+                self._gap_prefix = None
+            elif advanced and self.current_checkpoint is not None:
+                self._remember_gap_prefix()
         if self._jump_handled:
             return update
         if self.current_index != previous_index:
@@ -383,6 +416,11 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
                                                  and self.checkpoint_ranges[previous_index][1] <= previous_position + self.window_words
                                                  and update.checkpoint_id == str(self.checkpoints[previous_index]['id'])),
                                              word_evidence=words)
+        if (not allowed and self._gap_match is not None and locally_acquired
+                and update.alignment_end == checkpoint_end and not update.recovering):
+            allowed = True
+            if self.explain_matches:
+                words[:] = [word for _, word in self._gap_match.word_evidence]
         if not allowed and landing_checkpoint is not None:
             scene, time, heard_on_update = landing_checkpoint
             start, end = update.alignment_start, update.alignment_end
@@ -497,6 +535,12 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             return None
         checkpoint = self.checkpoints[self.current_index]
         start, end = self.checkpoint_ranges[self.current_index]
+        # A long alignment can stop in the prefix and treat the spoken
+        # suffix as extra words. Prefer the verified local completion only
+        # over an overlapping unfinished match, never a later scene.
+        if (self._gap_match is not None and start <= best.end < end
+                and best.start <= self._gap_prefix[0]):
+            return next((span for span in candidates if span.end == end), best)
         # A single provisional syllable must not commit a one-confirmation
         # cue. Keep the preceding alignment available through a pause or
         # restart. Multi-confirmation cues still need their first observation.
@@ -518,7 +562,15 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         return max(alternatives, key=lambda span: (span.score, span.matched_words)) if alternatives else best
 
     def _ingest(self, transcript, segments):
+        previous = self._segments[-1] if self._gap_prefix and self._segments else None
         fresh = super()._ingest(transcript, segments)
+        if fresh and previous is not None:
+            # Every part of the suffix must come from newer audio. A
+            # revision or a repeated timestamp cannot finish a skipped cue.
+            latest = self._segments[-1]
+            if (not segments or previous['completed'] or latest['start'] != previous['start']
+                    or latest['end'] <= previous['end'] or not latest['text'].startswith(previous['text'] + ' ')):
+                self._gap_prefix = None
         if fresh:
             self._remember_aside_prefix()
         if fresh and self._checkpoint_prefix is not None:
@@ -691,8 +743,72 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             return evidence
         return None
 
+    def _remember_gap_prefix(self):
+        """Save confirmed speech before a possible two-word gap in a short cue."""
+        start, end = self.checkpoint_ranges[self.current_index]
+        gap = self.tracked_word_position
+        left = end - self._gap_context
+        if (not 6 <= end - start <= 9 or not start + 2 <= gap <= end - 4 or left < 0
+                or self.minimum_words > self._gap_context - 2
+                or not self._unique_cues[self.current_index] or self._pending_effect):
+            return
+        checkpoint = self.current_checkpoint
+        permission = self._effect_permissions[str(checkpoint['id'])]
+        segment = self._last_aligned_segment
+        prefix = self.words[left:gap]
+        missing = self.words[gap:gap+2]
+        if (segment['completed'] or segment['end'] < self._audio_time or permission.policy != 'one_shot'
+                or checkpoint.get('stability', self.default_stability) > 2
+                or set(permission.required).intersection(missing)
+                # A curly apostrophe can split a negation into two tokens.
+                or any(w in self._unsafe_omissions or w.endswith("n't") or w == 't' for w in missing)
+                or READING_PROMPTS.intersection(self.words[start:end])
+                or tuple(self.words[start:gap] + self.words[gap+2:end]) not in self._unique_shortened
+                or len(self._landmarks.get(tuple(prefix[-self._landmark_words:]), ())) != 1
+                or segment['text'].rsplit(' ', len(prefix))[-len(prefix):] != prefix):
+            return
+        self._gap_prefix = gap, segment
+
+    def _internal_gap_match(self, low, high):
+        """Match ten exact words in a twelve-word passage, with one internal pair omitted."""
+        if self._gap_prefix is None or self._recovering or not self._segments:
+            return None
+        gap, previous = self._gap_prefix
+        start, end = self.checkpoint_ranges[self.current_index]
+        left = end - self._gap_context
+        matched = self._gap_context - 2
+        segment = self._segments[-1]
+        suffix = self.words[gap+2:end]
+        prior = previous['text']
+        text = segment['text']
+        appended = text[len(prior)+1:].split()
+        if (not 0 < segment['end'] - previous['end'] <= self._gap_seconds
+                or appended != suffix[:len(appended)]):
+            self._gap_prefix = None
+            return None
+        if (appended != suffix or not low <= left < end <= high or self.tracked_word_position >= end
+                or self._buffer[-matched:] != self.words[left:gap] + suffix
+                or READING_PROMPTS.intersection(self._buffer[-matched-6:-matched])):
+            return None
+        checkpoint = self.current_checkpoint
+        score = 100 * matched / self._gap_context
+        if (score < self._threshold(self.current_index, False)
+                or matched / self._gap_context < float(checkpoint.get('min_coverage', self.default_min_coverage))):
+            return None
+        evidence = ()
+        if self.explain_matches:
+            anchor = self.words[start:end]
+            heard = self.words[start:gap] + suffix
+            pairs = [(i, i if i < gap-start else i-2) for i in range(len(anchor))
+                     if not gap <= start+i < gap+2]
+            evidence = tuple(enumerate(anchor_word_evidence(anchor, heard, pairs), start))
+        return AlignmentSpan(left, end, score, matched, self._gap_context, word_evidence=evidence)
+
     def _alignment_candidates(self, low, high):
         candidates = self._checkpoint_alignment_candidates(low, high)
+        self._gap_match = self._internal_gap_match(low, high)
+        if self._gap_match is not None:
+            candidates.append(self._gap_match)
         start, end = self.checkpoint_ranges[self.current_index]
         # A four-word page cannot supply the usual fifth word of context
         # when it is the very first page selected. Only accept the whole
@@ -934,6 +1050,15 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
             self._evidence_update = prefix['update']
             self._evidence_text = prefix['text']
             self._evidence_completed = False
+        if (scene == target and best.end == end and self._pending_scene != scene
+                and self._gap_match is not None
+                and self.current_checkpoint.get('stability', self.default_stability) == 2):
+            # The already confirmed pre-gap reading and its exact suffix
+            # came from separate audio updates.
+            self._pending_scene = scene
+            self.confirmations = 1
+            self._evidence_end, segment = self._gap_prefix
+            self._evidence_time = segment['end']
         if scene == target and self._pending_scene != scene and self._grouped_completion(best, start, end):
             self._pending_scene = scene
             self.confirmations = 1

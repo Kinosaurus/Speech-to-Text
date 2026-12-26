@@ -99,6 +99,29 @@ bounds, provided its text is unique in the book. Exact groups receive full
 credit in book-word units, and fuzzy words contribute their spelling scores.
 The normal confirmation rules still apply.
 
+## Two adjacent words omitted inside a cue
+
+Split mode can use the words immediately before a short one-shot cue when
+two adjacent internal words are missing. The reader must have reached a
+confirmed position at least two words into the cue. At least two words
+must follow the gap, including the exact ending. Each new update must
+extend the same utterance with newer audio. The full ending must arrive
+within four seconds of the confirmed prefix. This is an expiry limit.
+Playback can start as soon as the ending arrives.
+
+This rule applies to cues of six to nine words. It checks ten exact words
+against the twelve book words ending at the cue, including the surrounding
+text. This gives a contextual score of 83.33%. The configured score and
+coverage thresholds still apply. The two omitted words receive no credit.
+The shortened cue must have at least four distinct words, a unique ending
+within that phrase and no competing occurrence in the book. The rule also
+requires a unique five-word run just before the gap.
+
+The rule excludes prompts, skipped required words, common negations and
+cues that require more than two confirmations. Mark any word essential to
+the meaning of a scene in `required_words`. For example, the tracker cannot
+infer from the surrounding text alone that a specific verb is essential.
+
 ## When several words arrive together
 
 For a cue requiring two confirmations, the preceding update can provide

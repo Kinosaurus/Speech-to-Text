@@ -14,6 +14,7 @@
   .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_manual_page_jump.py" -q
   .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unfinished_endpoint.py" -q
   .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_grouped_completion.py" -q
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_internal_omission.py" -q
   ```
 
 - [ ] Confirm the two commit IDs match and the tests report **OK**. Rebuild the panel for the page controls even if the input meter already works. Run the first command only if the panel dependencies are missing or have changed.
@@ -57,6 +58,7 @@ Use the physical book, DJI mic and live projector. Start each separate attempt w
 
 - [ ] Pause for 10 seconds, then 30 seconds just before the final trigger word. Finish the word and check that the scene plays once. On pages 19 and 21 the 30-second simulation needed one extra word.
 - [ ] Start the final word twice before finishing it. Watch for an early animation on the first syllable. In a simulated replay with repeated half-words, early scenes fell from 9 of 14 to 1 of 14. **29 (Skyward)** still fired early. Try a repeated word, “um” and a restart together on **23 (Moth Pounce)**, which missed in that test.
-- [ ] Try skipping an internal word on **17 (Night Tiger Reveal)**. For the whole book, skipping one internal word per cue still triggered 13 of 14 scenes. Skipping two reduced that to 3 of 14.
+- [ ] Skip one internal word on **17 (Night Tiger Reveal)**. A simulated reading with one middle word omitted per cue reached 13 of 14 scenes.
+- [ ] Skip two adjacent words in the middle of each cue while reading the rest of the passage. Simulated word-by-word transcripts improved from 3 to 11 of 14 scenes. Pages **6, 14 and 17** still stayed silent. Repeat at other positions in the cue and check that stopping before the final word, negating the phrase or restarting does not play a scene early.
 - [ ] Test automatic recovery separately. Click **Reset experience** and read directly from page 19 without using the page controls. Check that the panel finds the page without playing skipped scenes. Have an adult and child alternate reading. Check that unrelated conversation and repeated lines cause no extra effects.
 - [ ] For each problem, note the page, speech model, what appeared in the transcript and whether the effect was early, late, missed, duplicated or on the wrong page. Accept close pronunciations when the intended scene plays at the right time. Keep children's audio and transcripts private. Disable **Save recording** unless permissions cover audio capture. The panel still saves transcripts locally.
