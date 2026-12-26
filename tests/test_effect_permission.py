@@ -72,20 +72,29 @@ class EffectPermissionTests(unittest.TestCase):
                                ('with lots of steps', 'with lots of stops')]:
             self.assertTrue(EffectPermission(dict(checkpoint_text=anchor), .8, []).permits(spoken.split())[0])
 
-    def test_old_endpoint_and_prompt_cannot_grant_one_shot_permission(self):
-        permission = EffectPermission(dict(checkpoint_text='the small frog jumped into the pond'), .8, [])
-        for spoken in ['do not say the small frog jumped into the pond',
-                       'please repeat the small frog jumped into the pond',
-                       'the small frog jumped into the pond and then we talked about another animal']:
-            self.assertFalse(permission.permits(spoken.split())[0])
+    def test_preceding_words_do_not_veto_an_exact_cue(self):
+        cue = 'the small frog jumped into the pond'
+        permission = EffectPermission(dict(checkpoint_text=cue), .8, [])
+        for prefix in ('do not say', 'please repeat', 'never', 'no', 'she said', 'he asked',
+                       'skip', 'instead', 'wrong', "don't", 'dont'):
+            with self.subTest(prefix=prefix):
+                self.assertTrue(permission.permits(f'{prefix} {cue}'.split())[0])
+                self.assertFalse(permission.permits(f'{prefix} {cue}'.split()[:-1])[0])
+
+    def test_standalone_permission_cannot_establish_freshness_for_an_old_endpoint(self):
+        cue = 'the small frog jumped into the pond'
+        permission = EffectPermission(dict(checkpoint_text=cue), .8, [])
+        self.assertFalse(permission.permits((cue + ' and then we talked about another animal').split())[0])
 
     def test_phonetic_endpoint_requires_acquisition_and_entire_exact_prefix(self):
         permission = EffectPermission(dict(checkpoint_text='covered with very small scales'), .8, [])
         spoken = 'they are covered with very small cells it is'.split()
         self.assertFalse(permission.permits(spoken)[0])
         self.assertTrue(permission.permits(spoken, allow_phonetic_endpoint=True)[0])
+        self.assertTrue(permission.permits('not covered with very small cells'.split(),
+                                           allow_phonetic_endpoint=True)[0])
         for text in ['covered with small cells', 'covered with really small cells',
-                     'not covered with very small cells', 'covered with very small birds',
+                     'covered with very small birds',
                      'covered with very small coils',
                      'covered with very small cells and we moved far away']:
             with self.subTest(text=text):

@@ -78,6 +78,13 @@ class ManualPageMatcherTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tracker.start_at_page(19)
 
+    def test_manual_start_can_hear_a_short_page_between_unrelated_words(self):
+        tracker = TimelyEvidenceMatcher(story())
+        tracker.start_at_page(17)
+        text = "don't say four green birds sing who is calling us now"
+        self.assertTrue(speak(tracker, text).triggered)
+        self.assertEqual(tracker.triggered_checkpoint_ids, {'short'})
+
     def test_four_word_start_requires_exact_unique_whole_page(self):
         tracker = TimelyEvidenceMatcher(story())
         tracker.start_at_page(17)

@@ -35,9 +35,6 @@ class SplitEvidenceMatcher(EvidenceAlignmentMatcher):
         # Only assist an already acquired reader near the NEXT scene boundary.
         if not self.triggered_checkpoint_ids or self.completed:
             return candidates
-        context = set(self._buffer[-16:])
-        if context & {'not', 'never', 'no', 'dont', 'say', 'repeat', 'said', 'asked'}:
-            return candidates
         start, end = self.checkpoint_ranges[self.current_index]
         if end - self.tracked_word_position > 40:
             return candidates

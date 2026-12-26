@@ -13,16 +13,20 @@ the nearest word and bounded between 12 and 60 words. Missed updates preserve
 this cap. A manifest can explicitly set `alignment.window_words` to use a
 different starting window with wider recovery after repeated misses.
 
-Split mode can relocate when the reader begins farther into the book or turns
-back. It looks for an exact run of at least five distinct words and waits for a
+Split mode moves forward automatically. Rereading an earlier page leaves the
+tracker in place and cannot reactivate a skipped cue. For a forward jump,
+it looks for an exact run of at least five distinct words and waits for a
 fresh update that extends the same match. If two places in the book remain
 plausible, the tracker waits for more text. Adjacent recognition repeats can be
 ignored when locating the reader.
 
+When an alignment would move the position just one word onto the next page
+before its cue, the words on both sides of the page break must match. This
+keeps an unrelated word at the end of a reread from turning the page.
+
 Checkpoints passed during a jump stay silent. The checkpoint at the new position
 can fire if the reader actually reads its phrase and meets the confirmation
-requirements. Rewinding preserves the session's fired, skipped, and withheld
-checkpoint history.
+requirements.
 
 **Start on page** and **Jump to page** open a fresh recognition stream at
 the selected page. The panel remembers played cues across manual jumps.
@@ -67,17 +71,33 @@ forms and limited spelling similarity remain supported. Required words use a
 stricter similarity threshold than ordinary anchor words. There is no word
 substitution in the ASR transcript.
 
-Support must be in the recent buffer, with the endpoint among its last four
-token positions. A small amount of following speech can share an ASR callback;
-an old anchor elsewhere in the transcript is not unrestricted permission for a
-late one-shot. This can withhold an effect when recognition is unclear even if
-the child actually read the word correctly. Long paragraph checkpoints may need
-shorter authored effect anchors/checkpoints rather than relying on full-paragraph
-recognition in a 32-word buffer.
+The tracker checks which words arrived or changed in this recognition update.
+An ending can occur anywhere in that update within the recognition buffer
+(32 words by default). Correcting an earlier word to complete an exact cue
+also counts. A unique, complete next cue can match even when conversation
+follows it in the same update. The tracker still selects at most one checkpoint
+per update, so a large batch crossing multiple checkpoints can skip a scene.
 
-Prompt-like wording just before the matched anchor is rejected unless that
-prefix belongs to the authored book context. This bounded text rule is not
-speaker identification or general understanding of negation or adult prompting.
+When a cue needs more than one confirmation, an overlapping alignment or the
+finalization of the same hypothesis can confirm it. An older packet, a timestamp
+change alone or a later disjoint passage cannot revive an old cue. A fresh reread
+of a withheld cue can still qualify under the retry rules below.
+
+If a unique cue ends an update exactly and earns its first confirmation, one
+unmatched word immediately after it can interrupt the alignment. The tracker
+keeps that occurrence for the next update only. The next alignment must
+overlap the unchanged cue and advance to a matching book word within two
+seconds of the first confirmation. This applies to the expected cue or the
+one immediately after it, with the usual minimum word count. The unmatched
+word adds no confirmation and a skipped cue stays silent.
+
+If the tracker is waiting for a reader to finish a cue after an interruption,
+five distinct consecutive words that identify a unique later passage let
+normal tracking resume. The unfinished cue still needs its own evidence.
+
+There is no filter on words before a cue. A parent saying “don't say” or
+“please repeat” followed by the cue can trigger it. The tracker does not
+distinguish speakers or infer intent. Required words in the book still apply.
 
 ## Split and joined words
 
@@ -88,9 +108,9 @@ token. The grouped characters must match exactly. Other words use the ordinary
 fuzzy spelling thresholds, including the stricter threshold for required words.
 
 For example, `note book` and `notebook` can match in either direction, even if
-another word in the checkpoint needs fuzzy spelling. The last supporting ASR token
-must remain within the latest four tokens. Prompt checks still apply, including
-preserving explicit negation in the book. The transcript stays as received.
+another word in the checkpoint needs fuzzy spelling. The same update rule
+applies to the ending. The tracker preserves explicit negation in the book
+when grouping words and leaves the transcript as received.
 
 The normal score, coverage, independent-confirmation and phonetic-endpoint
 rules are retained. A complete spacing match can also supply a position
@@ -117,7 +137,7 @@ The shortened cue must have at least four distinct words, a unique ending
 within that phrase and no competing occurrence in the book. The rule also
 requires a unique five-word run just before the gap.
 
-The rule excludes prompts, skipped required words, common negations and
+The rule excludes gaps containing required words or common negations and
 cues that require more than two confirmations. Mark any word essential to
 the meaning of a scene in `required_words`. For example, the tracker cannot
 infer from the surrounding text alone that a specific verb is essential.
@@ -129,11 +149,11 @@ the first one. The tracker must have advanced at least two words into the
 next cue. The final five words of that update must form a unique sequence
 in the book with at least four distinct words. The cue must also be unique.
 
-The next update must extend the same unfinished segment by two to four
+The next update must extend the same unfinished segment by at least two
 exact book words within two seconds of new audio. It must keep the original
 text, finish the cue and match any following words in that batch. The
 tracker can then fire on the update containing the ending. It never waits
-for the two seconds to elapse. Rewrites, prompts, ambiguous positions and
+for the two seconds to elapse. Rewrites, ambiguous positions and
 changes to timestamps alone cannot supply this extra confirmation. The
 ordinary score, coverage and effect checks still apply.
 
@@ -151,7 +171,7 @@ in the transcript. The suffix needs at least two distinct non-article words,
 in order, with the final word intact. An internal word can arrive in two pieces
 that spell the word exactly. The reader can also repeat a word, restart it
 after a fragment, or insert “um” or “uh”. This path permits up to three extra
-tokens and rejects prompts, negations and unrelated words.
+tokens. Unrelated speech inside that suffix interrupts this form of recovery.
 
 This check uses only audio already received. It expires after 12 updates or
 45 seconds from the verified prefix, with at most 12 seconds between segments.
@@ -182,7 +202,7 @@ against the standard CMU dictionary. It can compare initial TH with T or D
 This route applies only within the next acquired checkpoint. A single speech
 recognition segment must end with the whole checkpoint and supply at least four
 distinct exact words other than articles. One differing word may receive
-partial credit. Authored required words, nearby prompts, repeated checkpoints,
+partial credit. Authored required words, repeated checkpoints,
 and wording that matches another part of the book limit when the rule can apply.
 Normal score and confirmation requirements still apply.
 
@@ -203,8 +223,8 @@ words and an internal position. These derived forms never expand the general
 endpoint dictionary.
 
 The general phonetic endpoint fallback requires the entire exact contiguous anchor prefix of at least
-four words, including at least four distinct words. The endpoint must remain
-within the last four tokens. The original structural route requires both
+four words, including at least four distinct words. The same update rule
+applies to the ending. The original structural route requires both
 pronunciations to share their first phone and final two phones, contain at least
 two consonants, and differ by at most
 one consonant edit. A vowel substitution costs 0.25 and other edits cost 1;
@@ -221,7 +241,7 @@ rhoticity and glide destination. No phone insertion, deletion, multi-feature
 change or vowel/consonant interchange is supported by this route. This is a
 general lexical heuristic, not a measured ASR-confusion model or acoustic check.
 
-Cold-start jumps, prompt rejection, strict `required_words`, coverage and
+Cold-start jumps, strict `required_words`, coverage and
 candidate ranking retain their existing checks. For an acquired next checkpoint,
 a complete phonetic anchor unique in the book can also supply a local progress
 candidate. Its uncertain endpoint receives 0.75 word credit; configured score,
@@ -264,19 +284,19 @@ A rejected one-shot can remain pending when the reader has already acquired
 the next checkpoint, its full exact prefix ends at the transcript tail with
 at most one unfinished/restarted token, and the endpoint is not yet supported.
 The prefix needs at least two words and two distinct words. Completed utterances,
-prompts, recovery jumps, ambiguity and already-passed phrase context do not
+recovery jumps, ambiguity and already-passed phrase context do not
 receive this aid. Reading position continues to advance independently.
 
 At most one effect can wait. Its window is bounded by two seconds of audio and
-four fresh ASR updates, checked when callbacks arrive, and it closes if progress
-moves more than three book words past the anchor or another checkpoint commits.
+four fresh ASR updates, checked when callbacks arrive. Another checkpoint,
+ambiguity or recovery closes the pending window.
 A fresh, changed hypothesis over newer audio can resolve it; final utterance
 completion may also supply changed endpoint text at the same audio time. The
-ordinary endpoint, ordered coverage, required-word, prompt, split-word and
+ordinary endpoint, ordered coverage, required-word, split-word and
 phonetic permission rules must all still pass. Neither a duplicate callback nor
 a timer invents a word or emits an effect. Raw ASR tokens remain unchanged.
 
-If support never arrives, completion, expiry, prompts or leaving the local scene
+If support never arrives, completion, expiry or leaving the local scene
 finalize suppression. A new utterance cannot borrow an old incomplete prefix.
 A later checkpoint can still emit on the callback that closes the old pending
 effect. There are no per-word exceptions, altered spelling thresholds or new

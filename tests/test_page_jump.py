@@ -55,20 +55,64 @@ def feed(matcher, text, end, *, start=0):
 
 
 class PageJumpTests(unittest.TestCase):
-    def test_rewind_to_last_word_before_a_manual_start_reports_previous_page(self):
+    def test_rereading_the_first_word_after_a_page_cannot_turn_the_page(self):
+        matcher = TimelyEvidenceMatcher(story())
+        page = matcher.words[:matcher.page_ranges[1][1]]
+        for i in range(1, len(page) + 1):
+            feed(matcher, ' '.join(page[:i]), i)
+        self.assertEqual(matcher.tracked_word_position, len(page))
+        feed(matcher, ' '.join(page + [page[0]]), len(page) + 1)
+        self.assertEqual(matcher.tracked_page, 1)
+        self.assertEqual(matcher.tracked_word_position, len(page))
+        feed(matcher, ' '.join(page + GATE_CUE.split()[:3]), len(page) + 2)
+        self.assertEqual(matcher.tracked_page, 2)
+
+    def test_an_earlier_line_ending_with_the_next_page_first_word_cannot_turn_the_page(self):
+        earlier = 'we found all the'
+        current = ORCHARD_CUE + ' while tall shadows fell slowly over the field'
+        matcher = TimelyEvidenceMatcher(manifest(
+            [earlier, current, GATE_CUE],
+            [('start', 1, earlier, 'one_shot'), ('owls', 2, ORCHARD_CUE, 'one_shot'),
+             ('gate', 3, GATE_CUE, 'one_shot')], stability=1))
+        matcher.start_at_page(2)
+        words = current.split() + earlier.split()
+        for i in range(1, len(words) + 1):
+            feed(matcher, ' '.join(words[:i]), i)
+            self.assertEqual(matcher.tracked_page, 2)
+        self.assertEqual(matcher.triggered_checkpoint_ids, {'owls'})
+
+    def test_rereading_before_a_manual_start_cannot_move_the_tracker_back(self):
         book = story()
         matcher = TimelyEvidenceMatcher(book)
         matcher.start_at_page(3)
         later = book['pages'][2]['text'].split()
         feed(matcher, ' '.join(later[:8]), 1)
         feed(matcher, ' '.join(later[:10]), 2)
+        position = matcher.tracked_word_position
+        self.assertGreater(position, matcher.page_ranges[3][0])
         previous = book['pages'][1]['text'].split()[-7:]
         feed(matcher, ' '.join(previous[:-1]), 3, start=2)
         update = feed(matcher, ' '.join(previous), 4, start=2)
-        self.assertEqual(update.page, 2)
-        self.assertEqual(matcher.tracked_page, 2)
-        self.assertEqual(matcher.tracked_word_position, matcher.page_ranges[3][0])
+        self.assertEqual(matcher.tracked_page, 3)
+        self.assertEqual(update.tracked_word_position, position)
+        self.assertEqual(matcher.skipped_checkpoint_ids, {'orchard', 'gate'})
         self.assertFalse(update.triggered)
+
+    def test_manual_jump_to_an_earlier_page_can_play_a_previously_skipped_cue(self):
+        book = story()
+        original = TimelyEvidenceMatcher(book)
+        original.start_at_page(3)
+        self.assertIn('orchard', original.skipped_checkpoint_ids)
+
+        # The panel starts a fresh stream on a manual page change.
+        restarted = TimelyEvidenceMatcher(book)
+        restarted.start_at_page(1)
+        self.assertEqual(restarted.tracked_page, 1)
+        self.assertFalse(restarted.skipped_checkpoint_ids)
+        self.assertFalse(restarted.triggered_checkpoint_ids)
+        self.assertFalse(feed(restarted, ORCHARD_CUE, 1).triggered)
+        self.assertTrue(feed(restarted, ORCHARD_CUE + ' while tall shadows', 2).triggered)
+        self.assertEqual(restarted.triggered_checkpoint_ids, {'orchard'})
 
     def test_unique_five_word_landmark_can_start_a_silent_jump(self):
         matcher = TimelyEvidenceMatcher(story())
@@ -157,7 +201,7 @@ class PageJumpTests(unittest.TestCase):
         self.assertTrue(cue.triggered)
         self.assertEqual(cue.checkpoint_id, 'landing')
 
-    def test_backward_jump_after_final_cue_preserves_fired_and_skipped_states(self):
+    def test_rereading_after_final_cue_preserves_position_and_checkpoint_states(self):
         matcher = TimelyEvidenceMatcher(story(cue_at_landing=True))
         feed(matcher, LATER_OPENING, 1)
         final_cue = feed(matcher, LATER_PASSAGE, 2)
@@ -167,19 +211,20 @@ class PageJumpTests(unittest.TestCase):
         first = feed(matcher, LATER_PASSAGE + ' ' + ORCHARD_CUE, 3)
         self.assertFalse(first.triggered)
         back = feed(matcher, LATER_PASSAGE + ' ' + ORCHARD_CUE + ' while tall shadows fell', 4)
-        self.assertEqual(back.page, 1)
-        self.assertLess(back.tracked_word_position, final_cue.tracked_word_position)
+        self.assertEqual(matcher.tracked_page, 3)
+        self.assertEqual(back.tracked_word_position, final_cue.tracked_word_position)
         self.assertFalse(back.triggered)
         self.assertFalse(back.skipped_checkpoint_ids)
 
         feed(matcher, LATER_PASSAGE + ' ' + ORCHARD_CUE + ' while tall shadows fell ' + LATER_OPENING, 5)
         again = feed(matcher, LATER_PASSAGE + ' ' + ORCHARD_CUE + ' while tall shadows fell ' + LATER_PASSAGE, 6)
-        self.assertEqual(again.page, 3)
+        self.assertEqual(matcher.tracked_page, 3)
+        self.assertEqual(again.tracked_word_position, final_cue.tracked_word_position)
         self.assertFalse(again.triggered)
         self.assertEqual(matcher.triggered_checkpoint_ids, {'landing'})
         self.assertEqual(matcher.skipped_checkpoint_ids, {'orchard', 'gate'})
 
-    def test_backward_jump_during_story_preserves_fired_cue_and_next_unread_cue(self):
+    def test_earlier_speech_during_story_preserves_position_and_next_unread_cue(self):
         matcher = TimelyEvidenceMatcher(story())
         feed(matcher, ORCHARD_CUE, 1)
         first_cue = feed(matcher, ORCHARD_CUE + ' while tall shadows', 2)
@@ -194,12 +239,24 @@ class PageJumpTests(unittest.TestCase):
 
         feed(matcher, ORCHARD_CUE, 7, start=6)
         back = feed(matcher, ORCHARD_CUE + ' while tall shadows fell', 8, start=6)
-        self.assertEqual(back.page, 1)
-        self.assertLess(back.tracked_word_position, forward.tracked_word_position)
+        self.assertEqual(matcher.tracked_page, 3)
+        self.assertEqual(back.tracked_word_position, forward.tracked_word_position)
         self.assertFalse(back.triggered)
         self.assertEqual(matcher.current_checkpoint['id'], 'fox')
         self.assertEqual(matcher.triggered_checkpoint_ids, {'orchard'})
         self.assertEqual(matcher.skipped_checkpoint_ids, {'gate'})
+
+    def test_distant_reread_on_the_same_page_cannot_rewind_the_word_position(self):
+        text = ORCHARD_CUE + ' while tall shadows fell ' + 'pebble ' * 48 + LATER_PASSAGE + ' ' + FOX_CUE
+        matcher = TimelyEvidenceMatcher(manifest([text], [('fox', 1, FOX_CUE, 'one_shot')]))
+        feed(matcher, LATER_OPENING, 1)
+        forward = feed(matcher, LATER_PASSAGE, 2)
+        self.assertGreater(forward.tracked_word_position, matcher.backtrack_words + 11)
+        for end, earlier in enumerate((ORCHARD_CUE, ORCHARD_CUE + ' while tall shadows fell'), 4):
+            update = feed(matcher, earlier, end, start=3)
+            self.assertFalse(update.triggered)
+            self.assertEqual(update.tracked_word_position, forward.tracked_word_position)
+        self.assertEqual(matcher.current_checkpoint['id'], 'fox')
 
     def test_repeated_opening_waits_for_unique_passage(self):
         matcher = TimelyEvidenceMatcher(manifest(
@@ -243,10 +300,11 @@ class PageJumpTests(unittest.TestCase):
             self.assertFalse(update.triggered)
         self.assertFalse(matcher.skipped_checkpoint_ids)
 
-    def test_quoted_prompt_does_not_relocate(self):
+    def test_preceding_speech_does_not_block_confirmed_forward_relocation(self):
         matcher = TimelyEvidenceMatcher(story())
-        feed(matcher, 'please repeat ' + LATER_OPENING, 1)
+        first = feed(matcher, 'please repeat ' + LATER_OPENING, 1)
+        self.assertEqual(first.tracked_word_position, 0)
         update = feed(matcher, 'please repeat ' + LATER_PASSAGE, 2)
         self.assertFalse(update.triggered)
-        self.assertEqual(update.tracked_word_position, 0)
-        self.assertFalse(matcher.skipped_checkpoint_ids)
+        self.assertEqual(matcher.tracked_page, 3)
+        self.assertEqual(update.skipped_checkpoint_ids, ('orchard', 'gate'))

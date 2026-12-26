@@ -66,6 +66,29 @@ class TimelyTests(unittest.TestCase):
                 update = matcher.process(f'{head} {aside} {resume}', segments)
                 self.assertEqual(update.triggered, should_fire)
 
+    def test_continuing_after_a_gap_does_not_hold_the_following_cue(self):
+        intro = 'we followed a narrow path through the garden'
+        cue = 'a small rabbit quickly jumped away'
+        continuation = 'yellow flowers bloomed beside silver streams'
+        following = 'a tiny bird flew over the wall'
+        manifest = config()
+        manifest['stability'] = 1
+        manifest['alignment'] = dict(window_words=30)
+        manifest['pages'][0]['text'] = f'{intro} {cue} {continuation} {following}'
+        manifest['checkpoints'][0]['checkpoint_text'] = cue
+        manifest['checkpoints'].append(dict(id='bird', book_id='timely', checkpoint_position=2,
+                                            checkpoint_text=following, effect={}))
+        matcher = TimelyEvidenceMatcher(manifest)
+        text = f'{intro} a small rabbit away {continuation} {following}'.split()
+        for i in range(1, len(text) + 1):
+            result = feed(matcher, ' '.join(text[:i]), i * .4)
+            if i < len(text):
+                self.assertFalse(result.triggered)
+            if i == len(text) - len(following.split()):
+                self.assertEqual(matcher.current_index, 1)
+        self.assertTrue(result.triggered)
+        self.assertEqual(matcher.triggered_checkpoint_ids, {'bird'})
+
     def test_article_omissions_work_on_an_unconfigured_first_checkpoint(self):
         anchor = 'a nimble rabbit brushed the leaves beside wooden gates'
         manifest = config()
@@ -126,7 +149,7 @@ class TimelyTests(unittest.TestCase):
         variants = (
             (grass, True),
             (grass.replace('ribbon', 'river'), False),
-            ('repeat ' + grass, False),
+            ('repeat ' + grass, True),
             ('soft green birds across floor like ribbon', False),
         )
         for phrase, should_fire in variants:
@@ -142,7 +165,7 @@ class TimelyTests(unittest.TestCase):
                 self.assertEqual('grass_grows' in matcher.triggered_checkpoint_ids, should_fire)
                 if should_fire:
                     self.assertGreater(update.score, 87.5)
-                    transcript = prior + '. Soft green glass coat across floor like ribbon.'
+                    transcript = prior + '. ' + phrase.capitalize() + '.'
                     display = TranscriptEvidence()
                     panel = display.update(transcript, matcher._buffer, update)
                     self.assertEqual(panel['text'], transcript)
@@ -208,11 +231,15 @@ class TimelyTests(unittest.TestCase):
             feed(m,'grandma has a big house with',1)
             self.assertFalse(feed(m,text,t).triggered)
 
-    def test_wrong_ending_and_prompts_do_not_get_repeat_credit(self):
-        for prefix,ending in [('', 'doors'),('do not ', 'steps'),('please repeat ', 'steps')]:
-            m=TimelyEvidenceMatcher(config())
-            feed(m,prefix+'grandma has a big house with',1)
-            self.assertFalse(feed(m,prefix+'grandma has a big house with with a lot of '+ending,2).triggered)
+    def test_preceding_words_do_not_change_repeat_credit_for_right_or_wrong_ending(self):
+        for prefix in ('', 'do not ', 'please repeat '):
+            for ending in ('steps', 'doors'):
+                with self.subTest(prefix=prefix, ending=ending):
+                    m = TimelyEvidenceMatcher(config())
+                    head = prefix + 'grandma has a big house with'
+                    self.assertFalse(feed(m, head, 1).triggered)
+                    update = feed(m, f'{head} with a lot of {ending}', 2)
+                    self.assertEqual(update.triggered, ending == 'steps')
 
     def test_unrecognised_ending_is_not_guessed_from_prefix(self):
         cfg=config();cfg['pages'][0]['text']='I like to help her'

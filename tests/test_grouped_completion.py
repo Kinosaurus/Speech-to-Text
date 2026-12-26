@@ -73,15 +73,28 @@ class GroupedCompletionTests(unittest.TestCase):
             # Close enough for alignment through the extra word, but not
             # an exact continuation eligible for the additional vote.
             (PREFIX, COMPLETE.replace('towards', 'toward')),
-            (PREFIX, COMPLETE + ' an'),
-            ('please repeat ' + PREFIX, 'please repeat ' + COMPLETE),
-            ('do not ' + PREFIX, 'do not ' + COMPLETE),
         ]:
             with self.subTest(prefix=prefix, final=final):
                 matcher = tracker()
                 feed(matcher, LEAD, 1)
                 self.assertFalse(feed(matcher, prefix, 2).triggered)
                 self.assertFalse(feed(matcher, final, 3).triggered)
+
+    def test_verified_prefix_can_confirm_a_larger_verbatim_batch(self):
+        matcher = tracker()
+        feed(matcher, LEAD, 1)
+        self.assertFalse(feed(matcher, PREFIX, 2).triggered)
+        self.assertTrue(feed(matcher, COMPLETE + ' an ancient oak tree', 3).triggered)
+
+    def test_preceding_words_do_not_veto_an_exact_grouped_completion(self):
+        for phrase in ('please repeat', 'do not', 'she asked', 'skip', 'wrong', 'instead'):
+            with self.subTest(phrase=phrase):
+                matcher = tracker()
+                feed(matcher, LEAD, 1)
+                self.assertFalse(feed(matcher, f'{phrase} {PREFIX}', 2).triggered)
+                update = feed(matcher, f'{phrase} {COMPLETE}', 3)
+                self.assertTrue(update.triggered)
+                self.assertEqual(update.confirmations, 2)
 
     def test_repeated_context_repeated_cue_and_three_required_votes_stay_conservative(self):
         for options in (dict(extra_page='the garden small rabbit crossed an old road'),

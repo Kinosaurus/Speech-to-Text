@@ -47,7 +47,8 @@ Choose the passage and model, configure hints and recording, then select **Start
 
 - Before a session, choose **Start on page** or leave **From the beginning** selected. Only pages in the selected book appear.
 - During reading, select a page and click **Jump to page**. The panel restores the grid and reconnects the mic with the same settings. Wait for **Listening** before speaking. The tracker and reading hints start at the selected page. Earlier scenes stay silent.
-- Jumping back lets you read a skipped cue. Cues that already played stay silent. **Reset experience** starts at the beginning and allows all cues to play again.
+- The tracker only jumps forward automatically. To play a skipped cue on an earlier page, use **Jump to page** and read it again. Cues that already played stay silent. **Reset experience** starts at the beginning and allows all cues to play again.
+- A parent or child can trigger the cue. Words like “don't say” or “please repeat” before the phrase do not block playback. Extra words in the same recognition update can follow the ending.
 
 Each start, jump or reset creates a separate folder in `output/operator-sessions` for the local transcript and an optional WAV when **Save recording** is on.
 

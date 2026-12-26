@@ -51,16 +51,23 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
                          [('run', 'wun'), ('then', 'den')])
         self.assertFalse(callback(tracker, text, 5, completed=True).triggered)
 
-    def test_child_variants_need_exact_context_without_prompts_or_required_word_changes(self):
+    def test_child_variants_need_exact_context_and_required_words(self):
         anchor = 'bright birds run then hurry home'
         heard = 'bright birds wun den hurry home'.split()
         cue = EffectPermission(dict(checkpoint_text=anchor), .8, [])
         self.assertIsNone(cue.singapore_phrase_support(heard, 92, 6))
         self.assertIsNone(cue.singapore_phrase_support(heard, 82, 5))
+        baseline = cue.singapore_phrase_support(heard, 82, len(heard))
+        self.assertIsNotNone(baseline)
+        for lead in (['repeat'], ['she', 'asked'], ['skip', 'that', 'wrong', 'word']):
+            with self.subTest(lead=lead):
+                support = cue.singapore_phrase_support(lead + heard, 82, len(lead + heard))
+                self.assertIsNotNone(support)
+                self.assertEqual(support[:3], baseline[:3])
         for word in ('run', 'then'):
             required = EffectPermission(dict(checkpoint_text=anchor, required_words=[word]), .8, [])
             self.assertIsNone(required.singapore_phrase_support(heard, 82, 6))
-        for text in ('repeat bright birds wun den hurry home', 'bright birds wun den hurry',
+        for text in ('bright birds wun den hurry',
                      'bright birds wun den hurry house', 'bright birds fun den hurry home',
                      'bright birds wun never hurry home', 'bright birds wun den home hurry'):
             with self.subTest(text=text):
@@ -73,6 +80,7 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
         heard = 'bright birds wun home'
         self.assertTrue(callback(tracker, lead + heard, 4).triggered)
         cue = EffectPermission(dict(checkpoint_text=anchor), .8, ['path', 'then'])
+        self.assertIsNotNone(cue.singapore_phrase_support(('repeat path then ' + heard).split(), 82, 7))
         for prefix, size in [('road then ', 6), ('path then ', 4), ('', 4)]:
             self.assertIsNone(cue.singapore_phrase_support((prefix + heard).split(), 82, size))
 
@@ -81,9 +89,10 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
         heard = 'the kitten pounce is over bright silver leaves'.split()
         cue = EffectPermission(dict(checkpoint_text=anchor), .8, [])
         self.assertIsNotNone(cue.phonetic_split_support(heard, 82))
+        self.assertEqual(cue.phonetic_split_support(['never'] + heard, 82),
+                         cue.phonetic_split_support(heard, 82))
         for text in ('the kitten pounce at over bright silver leaves',
-                     'the kitten pounce is over bright silvers leaves',
-                     'never the kitten pounce is over bright silver leaves'):
+                     'the kitten pounce is over bright silvers leaves'):
             self.assertIsNone(cue.phonetic_split_support(text.split(), 82))
         endpoint = EffectPermission(dict(checkpoint_text='the bright silver kitten pounces'), .8, [])
         self.assertIsNone(endpoint.phonetic_split_support('the bright silver kitten pounce is'.split(), 82))
@@ -116,13 +125,13 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
         heard = 'the children quietly show great pay seance'.split()
         optional = EffectPermission(dict(checkpoint_text=anchor), .8, [])
         self.assertEqual(optional.phonetic_split_support(heard, 82), (92.5, 6, 6))
+        self.assertEqual(optional.phonetic_split_support(['never'] + heard, 82), (92.5, 6, 6))
         self.assertIsNone(optional.phonetic_split_support(heard, 93))
         for word in ('patience', 'showed'):
             required = EffectPermission(dict(checkpoint_text=anchor, required_words=[word]), .8, [])
             self.assertIsNone(required.phonetic_split_support(heard, 82))
         for text in ('the child quietly show great pay seance',
-                     'the children quietly show great pay attention',
-                     'never the children quietly show great pay seance'):
+                     'the children quietly show great pay attention'):
             with self.subTest(text=text):
                 self.assertIsNone(optional.phonetic_split_support(text.split(), 82))
 
@@ -149,9 +158,10 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
         required = EffectPermission(dict(checkpoint_text=anchor, required_words=['curled']), .8, [])
         heard = 'the little fern coat beside the garden gate'.split()
         self.assertIsNotNone(permission.phonetic_phrase_support(heard, 82))
+        self.assertEqual(permission.phonetic_phrase_support(['repeat'] + heard, 82),
+                         permission.phonetic_phrase_support(heard, 82))
         self.assertIsNone(required.phonetic_phrase_support(heard, 82))
-        for text in ('repeat the little fern coat beside the garden gate',
-                     'the little coat garden fern beside the gate', 'coat beside gate'):
+        for text in ('the little coat garden fern beside the gate', 'coat beside gate'):
             self.assertIsNone(permission.phonetic_phrase_support(text.split(), 82))
 
     def test_dress_trap_overlap_and_final_devoicing_get_contextual_credit(self):
@@ -170,7 +180,8 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
         permission = EffectPermission(dict(checkpoint_text=anchor), .8, [])
         required = EffectPermission(dict(checkpoint_text=anchor, required_words=['pads']), .8, [])
         self.assertIsNone(required.phonetic_phrase_support(heard.split(), 82))
-        for text in ('repeat ' + heard, heard.removesuffix(' purse'), heard.replace('pets', 'pots')):
+        self.assertIsNotNone(permission.phonetic_phrase_support(('repeat ' + heard).split(), 82))
+        for text in (heard.removesuffix(' purse'), heard.replace('pets', 'pots')):
             with self.subTest(text=text):
                 self.assertIsNone(permission.phonetic_phrase_support(text.split(), 82))
 
@@ -201,14 +212,14 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
             self.assertEqual(first.triggered, newer_time == 2)
             self.assertFalse(callback(matcher, prefix + ' goat', newer_time).triggered)
 
-    def test_permission_keeps_required_word_prefix_prompt_and_recency_guards(self):
+    def test_permission_keeps_required_word_prefix_and_recency_guards(self):
         anchor = 'she carried the winter coat'
         normal = EffectPermission(dict(checkpoint_text=anchor), .8, [])
         required = EffectPermission(dict(checkpoint_text=anchor, required_words=['coat']), .8, [])
         self.assertTrue(normal.supports_phonetic_anchor('she carried the winter goat'.split()))
+        self.assertTrue(normal.supports_phonetic_anchor('repeat she carried the winter goat'.split()))
         self.assertFalse(required.supports_phonetic_anchor('she carried the winter goat'.split()))
         for text in ('she carried the winter', 'she carried winter goat',
-                     'repeat she carried the winter goat',
                      'she carried the winter goat and then we went home',
                      'she carried the winter cone'):
             with self.subTest(text=text):
@@ -258,20 +269,34 @@ class ContextualPhoneticProgressTests(unittest.TestCase):
         heard = 'the hikers walked slowly and den waved'.split()
         evidence = permission.singapore_phrase_support(heard, 82, len(heard))
         self.assertEqual(evidence[3], ((5, 'then', .75),))
+        prefixed = permission.singapore_phrase_support(['never'] + heard, 82, len(heard) + 1)
+        self.assertIsNotNone(prefixed)
+        self.assertEqual(prefixed[3], ((6, 'then', .75),))
         self.assertIsNone(permission.singapore_phrase_support(heard, 98, len(heard)))
         for text in ('the hikers walked slowly and den',
-                     'the walkers walked slowly and den waved',
-                     'never the hikers walked slowly and den waved'):
+                     'the walkers walked slowly and den waved'):
             with self.subTest(text=text):
                 tokens = text.split()
                 self.assertIsNone(permission.singapore_phrase_support(tokens, 82, len(tokens)))
         repeated = EffectPermission(dict(checkpoint_text='we go go go to ask'), .8, [])
         self.assertIsNone(repeated.singapore_phrase_support('we go go go to ass'.split(), 82, 6))
 
-    def test_singapore_variant_stays_off_in_noncue_speech(self):
+    def test_singapore_variant_after_extra_words_still_needs_confirmation_and_fires_once(self):
         anchor = 'he stopped beside the gate to ask'
         variant = 'he stopped beside the gate to ass'
-        for heard in (f'repeat {variant}', f'never {variant}', 'he stopped beside the gate to add',
+        for lead in ('repeat', 'never', 'she asked', 'please say'):
+            with self.subTest(lead=lead):
+                matcher = TimelyEvidenceMatcher(manifest(anchor))
+                initial, _ = acquire_cue_prefix(matcher, anchor)
+                transcript = f'{initial}{lead} {variant}'
+                self.assertFalse(callback(matcher, transcript, 4).triggered)
+                self.assertTrue(callback(matcher, transcript, 5, completed=True).triggered)
+                self.assertFalse(callback(matcher, transcript, 6, completed=True).triggered)
+                self.assertEqual(matcher.triggered_checkpoint_ids, {'last'})
+
+    def test_singapore_variant_stays_off_in_noncue_speech(self):
+        anchor = 'he stopped beside the gate to ask'
+        for heard in ('he stopped beside the gate to add',
                       'he stopped beside the gate', 'he stood beside the gate to ass',
                       'beside the gate he stopped to ass'):
             with self.subTest(heard=heard):
@@ -320,8 +345,9 @@ class SlowReadingTests(unittest.TestCase):
     def read(self, parts, *, gap=5, cumulative=False):
         tracker = TimelyEvidenceMatcher(manifest('bright rabbits follow little silver stars home'))
         lead = 'we walked along a quiet path then'
-        callback(tracker, lead, 1)
-        callback(tracker, lead, 2, completed=True)
+        # The first snapshot below ends at one second. Keep audio time monotonic.
+        callback(tracker, lead, .25)
+        callback(tracker, lead, .5, completed=True)
         segments = []
         updates = []
         for i, part in enumerate([lead + ' bright rabbits follow', *parts]):
@@ -352,7 +378,7 @@ class SlowReadingTests(unittest.TestCase):
         self.assertFalse(callback(tracker, changed, 31).triggered)
         self.assertFalse(tracker._slow_completion)
 
-    def test_slow_recovery_never_invents_a_word_or_uses_an_old_or_prompted_tail(self):
+    def test_slow_recovery_rejects_missing_words_interruptions_and_stale_tails(self):
         for parts, gap in [(['lit', 'tle', 'sil', 'ver', 'stars'], 5),
                            (['lit', 'tle', 'sil', 'ver', 'stars', 'house'], 5),
                            (['lit', 'tle', 'sil', 'ver', 'never', 'stars', 'home'], 5),

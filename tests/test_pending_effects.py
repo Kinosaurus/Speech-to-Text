@@ -122,8 +122,7 @@ class PendingEffectTests(unittest.TestCase):
         self.assertFalse(step(matcher, PREFIX + ' puppies', 3).triggered)
         self.assertFalse(step(matcher, withheld + ' puppies', 5).triggered)
         self.assertFalse(step(matcher, withheld + ' we looked for the puppies', 5.5).triggered)
-        self.assertFalse(step(matcher, withheld + ' please repeat ' + full_cue, 6).triggered)
-        update = step(matcher, withheld + ' ' + full_cue, 7)
+        update = step(matcher, withheld + ' please repeat ' + full_cue, 6)
         self.assertTrue(update.triggered)
         self.assertEqual(update.effect, {'effect_id': '2'})
         self.assertEqual(update.tracked_word_position, position)
@@ -178,9 +177,17 @@ class PendingEffectTests(unittest.TestCase):
         self.assertEqual(matcher.suppressed_checkpoint_ids,{'2'})
         self.assertEqual(matcher.triggered_checkpoint_ids,{'1','3'})
 
-    def test_prompts_close_pending_without_emitting(self):
-        matcher=self.pending()
-        update=step(matcher,PREFIX+' puppy please repeat puppies',3.5)
+    def test_pending_ending_accepts_filler_when_the_correct_word_arrives(self):
+        for filler in ('please repeat', 'do not', 'um uh'):
+            with self.subTest(filler=filler):
+                matcher = self.pending()
+                text = PREFIX + f' puppy {filler} puppies'
+                self.assertTrue(step(matcher, text, 3.5).triggered)
+                self.assertFalse(step(matcher, text, 4).triggered)
+
+    def test_preceding_speech_cannot_supply_a_missing_ending(self):
+        matcher = self.pending()
+        update = step(matcher, PREFIX + ' puppy please repeat kittens', 3.5, completed=True)
         self.assertFalse(update.triggered)
         self.assertTrue(update.effect_suppressed)
 

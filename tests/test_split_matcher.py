@@ -32,11 +32,13 @@ class SplitTests(unittest.TestCase):
   m=ready()
   for _ in range(4):
    self.assertFalse(feed(m,'see put the key pot on the stove',22).triggered)
- def test_reject_negation_prompt_and_wrong_objects(self):
+ def test_preceding_words_do_not_block_a_supported_split(self):
   for prefix in ['do not','never','can you say','please repeat','she said']:
-   m=ready()
-   feed(m,prefix+' see put the key pot on the',20)
-   self.assertFalse(feed(m,prefix+' see put the key pot on the stove',22).triggered)
+   with self.subTest(prefix=prefix):
+    m=ready()
+    self.assertFalse(feed(m,prefix+' see put the key pot on the',20).triggered)
+    self.assertTrue(feed(m,prefix+' see put the key pot on the stove',22).triggered)
+ def test_reject_wrong_objects(self):
   for noun in ['cups','phone','cat']:
    m=ready();feed(m,'see put the '+noun+' on the',20)
    self.assertFalse(feed(m,'see put the '+noun+' on the stove',22).triggered)

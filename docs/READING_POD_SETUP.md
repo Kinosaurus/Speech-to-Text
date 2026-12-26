@@ -63,8 +63,10 @@ same WSL environment at the project root, then select Parakeet NeMo in the panel
    soundtrack play once. **End experience** returns projection to the grid.
 
 To begin partway through a story, choose **Start on page** before starting.
-During a session, select the page and click **Jump to page**. Pause until
-**Listening** returns. The mic reconnects, the transcript starts fresh and
+The tracker jumps forward automatically. Rereading an earlier page cannot
+move it back. To return to a skipped cue, select its page and click
+**Jump to page**. Wait for **Listening** before reading the cue again.
+The mic reconnects, the transcript starts fresh and
 previously played cues stay silent. **Reset experience** clears progress and
 starts from the beginning. If the page selector is missing after an update,
 rebuild with `npm.cmd --prefix operator-panel run build`, restart the panel

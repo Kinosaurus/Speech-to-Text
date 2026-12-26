@@ -1,6 +1,6 @@
 import unittest
 
-from books_to_life.matching.word_boundaries import PROMPT_WORDS, exact_boundary_match
+from books_to_life.matching.word_boundaries import NEGATIONS, exact_boundary_match
 from books_to_life.matching.effect_permission import EffectPermission
 from books_to_life.matching.timely_matcher import TimelyEvidenceMatcher
 
@@ -13,7 +13,7 @@ class WordBoundaryTests(unittest.TestCase):
                 pieces = [word[:index], word[index:]]
                 with self.subTest(word=word, index=index):
                     self.assertTrue(exact_boundary_match([word], pieces))
-                    if not PROMPT_WORDS.intersection(pieces):
+                    if not NEGATIONS.intersection(pieces):
                         self.assertTrue(exact_boundary_match(pieces, [word]))
 
     def test_all_content_is_required_and_tokens_cannot_be_reused(self):
@@ -26,7 +26,7 @@ class WordBoundaryTests(unittest.TestCase):
             with self.subTest(ref=ref, heard=heard):
                 self.assertFalse(exact_boundary_match(ref, heard))
 
-    def test_internal_and_final_boundaries_preserve_recency_and_prompts(self):
+    def test_internal_and_final_boundaries_allow_preceding_speech_and_preserve_recency(self):
         for anchor, heard in [
             ('we opened the red notebook', 'we opened the red note book'),
             ('she put the teapot on the stove', 'she put the tea pot on the stove'),
@@ -35,7 +35,7 @@ class WordBoundaryTests(unittest.TestCase):
             permission = EffectPermission(dict(checkpoint_text=anchor), 1, [])
             with self.subTest(anchor=anchor):
                 self.assertTrue(permission.permits(heard.split(), allow_word_boundaries=True)[0])
-                self.assertFalse(permission.permits(('please repeat '+heard).split(), allow_word_boundaries=True)[0])
+                self.assertTrue(permission.permits(('please repeat '+heard).split(), allow_word_boundaries=True)[0])
                 self.assertFalse(permission.permits((heard+' and then we walked away').split(), allow_word_boundaries=True)[0])
 
     def test_required_words_may_split_but_cannot_disappear(self):

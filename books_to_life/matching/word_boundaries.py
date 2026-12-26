@@ -1,7 +1,8 @@
 """Match adjacent token groups without changing their transcript text."""
 
 
-PROMPT_WORDS = frozenset({'not', 'never', 'dont', "don't", 'say', 'repeat'})
+# Do not merge away a negation printed in the book (e.g. "not ice" vs "notice").
+NEGATIONS = frozenset({'no', 'not', 'never', 'dont', "don't"})
 
 
 def _boundary_paths(reference, heard, end, word_credit):
@@ -20,9 +21,7 @@ def _boundary_paths(reference, heard, end, word_credit):
                 options.append((1, 1, credit))
             if j >= 2 and word == heard[j - 2] + heard[j - 1]:
                 options.append((1, 2, 1.0))
-            # Keep authored prompts and negation visible. "notice" cannot
-            # supply the two book words "not ice".
-            if (i >= 2 and reference[i - 2] not in PROMPT_WORDS and word not in PROMPT_WORDS
+            if (i >= 2 and reference[i - 2] not in NEGATIONS and word not in NEGATIONS
                     and reference[i - 2] + word == heard[j - 1]):
                 options.append((2, 1, 2.0))
             for book_width, heard_width, credit in options:
@@ -51,10 +50,18 @@ def contiguous_boundary_match(reference, heard, word_credit):
     return (0, True) in _boundary_paths(reference, heard, len(heard), word_credit)
 
 
-def recent_boundary_matches(reference, buffer, word_credit):
-    """Yield prefix, credit and groups for recent cues with a spacing change."""
-    query = buffer[-(2*len(reference)+3):]
-    for end in range(len(query), max(0, len(query)-4), -1):
-        for (start, changed), (score, groups) in _boundary_paths(reference, query, end, word_credit).items():
+def cue_ends(buffer, ends):
+    """Streaming callers supply exclusive token ends, newest first.
+
+    Standalone phrase checks have no update history. Retain their short
+    trailing context rather than assuming the entire transcript is new.
+    """
+    return ends if ends is not None else range(len(buffer), max(0, len(buffer) - 4), -1)
+
+
+def recent_boundary_matches(reference, buffer, word_credit, *, ends=None):
+    """Yield credit and groups for eligible cues with a spacing change."""
+    for end in cue_ends(buffer, ends):
+        for (_, changed), (score, groups) in _boundary_paths(reference, buffer, end, word_credit).items():
             if changed:
-                yield query[max(0, start-3):start], score, groups
+                yield score, groups

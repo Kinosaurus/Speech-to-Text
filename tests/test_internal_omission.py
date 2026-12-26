@@ -51,7 +51,7 @@ class InternalOmissionTests(unittest.TestCase):
     def test_one_update_weak_context_and_missing_ending_do_not_qualify(self):
         matcher = tracker(stability=1)
         self.assertFalse(feed(matcher, SHORT, 1).triggered)
-        for text in ('red foxes', PREFIX.replace('narrow', 'wide'), 'please repeat ' + PREFIX):
+        for text in ('red foxes', PREFIX.replace('narrow', 'wide')):
             with self.subTest(text=text):
                 matcher = tracker(stability=1)
                 feed(matcher, text, 1)
@@ -62,6 +62,16 @@ class InternalOmissionTests(unittest.TestCase):
                 matcher = tracker(stability=1)
                 feed(matcher, PREFIX, 1)
                 self.assertFalse(feed(matcher, PREFIX + ' ' + suffix, 2).triggered)
+
+    def test_preceding_words_do_not_block_recovery_of_two_internal_omissions(self):
+        for phrase in ('please repeat', 'do not', 'she said', 'wrong', 'instead'):
+            with self.subTest(phrase=phrase):
+                matcher = tracker(stability=1)
+                self.assertFalse(feed(matcher, f'{phrase} {PREFIX}', 1).triggered)
+                result = feed(matcher, f'{phrase} {SHORT}', 2)
+                self.assertTrue(result.triggered)
+                self.assertEqual([w.expected for w in result.cue_word_evidence if w.kind == 'omitted'],
+                                 ['quickly', 'leapt'])
 
     def test_no_credit_from_stale_prefix_revision_or_unrelated_speech(self):
         for case in ('old', 'same', 'rewind', 'revision', 'segment', 'closed', 'aside', 'timestamp'):

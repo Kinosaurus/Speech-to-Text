@@ -3,13 +3,15 @@
 ## Update the checkout
 
 - [ ] End the experience, stop the panel in its terminal, then save and close MapMap. Keep the local project and calibration under `output/`.
-- [ ] On an existing Windows installation, pull from the repository root in PowerShell. The [pronunciation and slow-reading changes](EFFECT_POLICIES.md#slow-reading-across-recognition-updates) run automatically in the Python tracker. No new model or MapMap installation is needed. For a fresh installation, follow the [Windows setup guide](READING_POD_SETUP.md).
+- [ ] On an existing Windows installation, pull from the repository root in PowerShell. The [cue confirmation and forward tracking changes](EFFECT_POLICIES.md) take effect when the Python panel restarts. Keep the existing Nemotron model and MapMap installation. For a fresh installation, follow the [Windows setup guide](READING_POD_SETUP.md).
 
   ```powershell
   git switch main
   git pull --ff-only origin main
   git rev-parse --short HEAD
   git rev-parse --short origin/main
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_fresh_cue_endpoints.py" -q
+  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_page_jump.py" -q
   .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_contextual_phonetic_progress.py" -q
   .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_manual_page_jump.py" -q
   .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unfinished_endpoint.py" -q
@@ -17,7 +19,7 @@
   .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_internal_omission.py" -q
   ```
 
-- [ ] Confirm the two commit IDs match and the tests report **OK**. Rebuild the panel for the page controls even if the input meter already works. Run the first command only if the panel dependencies are missing or have changed.
+- [ ] Confirm the two commit IDs match and the tests report **OK**. The first test file covers a misheard word after an exact cue, including a missed previous checkpoint. If **Start on page** and **Jump to page** already work, this tracker update needs no frontend rebuild. If those controls are missing, rebuild the panel. Run the first command only if the panel dependencies are missing or have changed.
 
   ```powershell
   npm.cmd --prefix operator-panel ci
@@ -46,9 +48,12 @@
 ## Read The Night Tiger
 
 - [ ] Switch back to **The Night Tiger** and confirm the selected project has loaded. Set **Start on page** to **Page 19**. Start the experience and wait for **Listening**. Check that earlier scenes stay silent and that reading the cue plays Cat Greeting once.
-- [ ] Choose **Page 17** and click **Jump to page**. Wait for **Listening**, read the complete page and check Night Tiger Reveal. Return to page 19 and read it again. Cat Greeting should stay silent because it already played. Click **Reset experience** to clear played cues and return to the beginning.
+- [ ] While the tracker is on page 19, read page 17 aloud without touching the controls. The tracker should stay on page 19 and Night Tiger Reveal should stay silent.
+- [ ] Choose **Page 17** and click **Jump to page**. Wait for **Listening**, read the complete page and check Night Tiger Reveal. Use **Jump to page** to return to page 19 and read it again. Cat Greeting should stay silent because it already played. Click **Reset experience** to clear played cues and return to the beginning.
+- [ ] On page 6, say “don't say” followed by the complete cue and several conversational words without pausing. Red Dusk should play once. Repeat the cue and check that it stays silent. Reset and repeat with the final cue word omitted. The incomplete phrase should stay silent.
+- [ ] After a reset, read a complete cue and continue straight into the next few words. Try substituting one word immediately after the cue, then resume the printed text. Check for one animation. If playback is withheld, note the page, the transcript around the cue and **Match evidence**. Speech recognition can group or revise words differently on each attempt. Use the automated check above for a repeatable test.
 - [ ] Read *The Night Tiger* from the printed book at a natural pace. Check all 28 narration checkpoints. Watch the projection and listen for each of the 14 video and sound pairings. The panel can count a trigger even if MapMap is offline. Check volume, crossfades and final grid reset.
-- [ ] Pay special attention to **11 (tracking only)**, **19 (Cat Greeting)**, **21 (Tiger Pounce)** and **34 (tracking only)**. These previously missed checkpoints now fire in clean simulated readings with one to four words per update. Verify live timing with the actual mic. Read through the trigger into the next few words, then repeat with pauses and restarts. Note the page and speech model for any early, late, missed or duplicate cues.
+- [ ] Pay special attention to **11 (tracking only)**, **19 (Cat Greeting)**, **21 (Tiger Pounce)** and **34 (tracking only)**. Clean simulations reached all 28 checkpoints with one to six words per update. Larger batches can still miss scenes. Verify live timing with the actual mic. Read through the trigger into the next few words, then repeat with pauses and restarts. Note the page and speech model for any early, late, missed or duplicate cues.
 - [ ] Check whether photos 15, 24 or 28 contain narration the scans missed.
 - [ ] Retest projector lag with the same display settings and scrolling motion, first with MapMap closed and then showing the grid. Previously, CPU use measured 17.6% closed and 35.6% open, and unplugging the projector relieved the lag. Compare the connected conditions before changing the OSC timer.
 
@@ -57,8 +62,8 @@
 Use the physical book, DJI mic and live projector. Start each separate attempt with **Reset experience** so a previous trigger cannot mask the result. The observations below came from simulated transcripts. Live recognition of Singaporean children aged 3–7 still needs testing.
 
 - [ ] Pause for 10 seconds, then 30 seconds just before the final trigger word. Finish the word and check that the scene plays once. On pages 19 and 21 the 30-second simulation needed one extra word.
-- [ ] Start the final word twice before finishing it. Watch for an early animation on the first syllable. In a simulated replay with repeated half-words, early scenes fell from 9 of 14 to 1 of 14. **29 (Skyward)** still fired early. Try a repeated word, “um” and a restart together on **23 (Moth Pounce)**, which missed in that test.
+- [ ] Start the final word twice before finishing it. Watch for an early animation on the first syllable. In a simulated replay with repeated half-words, early scenes fell from 9 of 14 to 1 of 14. **29 (Skyward)** still fired early. Try a repeated word, “um” and a restart together on **8, 26, 29, 33 and 35**, which missed in that test.
 - [ ] Skip one internal word on **17 (Night Tiger Reveal)**. A simulated reading with one middle word omitted per cue reached 13 of 14 scenes.
-- [ ] Skip two adjacent words in the middle of each cue while reading the rest of the passage. Simulated word-by-word transcripts improved from 3 to 11 of 14 scenes. Pages **6, 14 and 17** still stayed silent. Repeat at other positions in the cue and check that stopping before the final word, negating the phrase or restarting does not play a scene early.
+- [ ] Skip two adjacent words in the middle of each cue while reading the rest of the passage. Simulated word-by-word transcripts improved from 3 to 11 of 14 scenes. Pages **6, 14 and 17** still stayed silent. Repeat at other positions in the cue and check that stopping before the final word or restarting does not play a scene early.
 - [ ] Test automatic recovery separately. Click **Reset experience** and read directly from page 19 without using the page controls. Check that the panel finds the page without playing skipped scenes. Have an adult and child alternate reading. Check that unrelated conversation and repeated lines cause no extra effects.
 - [ ] For each problem, note the page, speech model, what appeared in the transcript and whether the effect was early, late, missed, duplicated or on the wrong page. Accept close pronunciations when the intended scene plays at the right time. Keep children's audio and transcripts private. Disable **Save recording** unless permissions cover audio capture. The panel still saves transcripts locally.
