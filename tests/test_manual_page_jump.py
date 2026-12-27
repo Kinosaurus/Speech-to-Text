@@ -170,7 +170,10 @@ class ManualPageSessionTests(unittest.TestCase):
         self.cue.preload.assert_called_once_with(self.cues['target'])
         self.cue.play.assert_not_called()
 
-    def test_jump_discards_old_packets_and_preserves_settings(self):
+    @patch.object(panel, 'datetime')
+    def test_jump_discards_old_packets_and_preserves_settings(self, clock):
+        # Windows may return the same time for the initial session and its restart.
+        clock.now.return_value.strftime.return_value = '20260101-120000-000000'
         self.sessions.start(self.settings)
         previous = self.command
         self.sessions.state.update(fired=['first'], transcript='old', scores={'first': 93})

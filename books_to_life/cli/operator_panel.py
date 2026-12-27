@@ -578,7 +578,9 @@ class Sessions:
         skipped = {str(cp['id']): 'Skipped' for cp in checkpoints[:index] if str(cp['id']) not in played}
         _, default_port, supports_hints = MODELS[model]
         hints = hints and supports_hints
-        folder = ROOT / 'output/operator-sessions' / datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        # A page jump can restart the client within the same clock tick.
+        stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        folder = ROOT / 'output/operator-sessions' / f'{stamp}-{uuid4().hex[:12]}'
         command = [
             sys.executable, '-X', 'utf8', '-u', '-m', 'books_to_life.cli.run_client',
             '--model', model, '--server', '127.0.0.1',
