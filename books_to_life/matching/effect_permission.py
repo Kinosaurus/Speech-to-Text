@@ -4,7 +4,7 @@ import math
 from books_to_life.matching.checkpoint_matcher import WordEvidence, fuzz, normalize_text
 from books_to_life.matching.phonetic_endpoint import (
     phonetic_endpoint_match, phonetic_split_match, phonetic_word_credit, pronunciations,
-    child_spellings, inferred_cue_phones, singapore_pronunciation_match,
+    child_spellings, close_cluster_variant, inferred_cue_phones, singapore_pronunciation_match,
 )
 from books_to_life.matching.word_boundaries import NEGATIONS, cue_ends, recent_boundary_matches
 
@@ -63,6 +63,44 @@ def anchor_word_evidence(reference, window, pairs, *, waive_articles=False,
         else:
             kind = 'sound' if phonetic_endpoint and index == len(reference) - 1 else 'spelling'
             yield WordEvidence(expected, heard, kind)
+
+
+def following_phrase_evidence(cue, heard):
+    """Compare a short, contiguous line after an independently recognized boundary."""
+    if len(heard) < 4 or cue[0] != heard[0] or cue[-1] in ARTICLES:
+        return None
+    if len(cue) == len(heard):
+        omitted = None
+    elif len(cue) == len(heard) + 1:
+        omitted = next((i for i, word in enumerate(heard) if cue[i] != word and cue[i] in ARTICLES), None)
+        if not omitted:
+            return None
+    else:
+        return None
+    evidence = []
+    for i, word in enumerate(cue):
+        if i == omitted:
+            evidence.append(WordEvidence(word, None, 'article_waived'))
+            continue
+        actual = heard[i - int(omitted is not None and i > omitted)]
+        if actual == word:
+            evidence.append(WordEvidence(word, actual, 'exact', 1.0))
+            continue
+        if word in ARTICLES or actual in ARTICLES or word.startswith(actual) or actual.startswith(word):
+            return None
+        credit = phrase_word_credit(word, actual)
+        if i == len(cue) - 1:
+            # The last word must have a complete, recognizable ending.
+            if credit < .75 or not any(
+                    len(a) >= 3 and a[-2:] == b[-2:]
+                    for a in pronunciations(word) for b in pronunciations(actual)):
+                return None
+        elif not credit and close_cluster_variant(word, actual):
+            credit = .5
+        if not credit:
+            return None
+        evidence.append(WordEvidence(word, actual, 'spelling' if similar(word, actual) else 'sound', credit))
+    return evidence
 
 
 class EffectPermission:

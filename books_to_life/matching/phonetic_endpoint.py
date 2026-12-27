@@ -2,7 +2,7 @@
 from functools import lru_cache
 
 import cmudict
-from books_to_life.matching.phone_features import close_phone_features, close_pronunciation_features
+from books_to_life.matching.phone_features import CONSONANTS, close_phone_features, close_pronunciation_features
 
 
 VOWELS = frozenset('AA AE AH AO AW AY EH ER EY IH IY OW OY UH UW'.split())
@@ -89,15 +89,50 @@ def singapore_pronunciation_match(reference, heard):
     return False
 
 
-def _distance(left, right, vowel_cost=1.0):
+def _distance(left, right, vowel_cost=1.0, *, feature_credit=False):
     previous = list(range(len(right) + 1))
     for i, a in enumerate(left, 1):
         current = [i]
         for j, b in enumerate(right, 1):
             substitution = 0 if a == b else vowel_cost if a in VOWELS and b in VOWELS else 1
+            if feature_credit and substitution == 1 and close_phone_features(a, b):
+                substitution = .5
             current.append(min(previous[j] + 1, current[j-1] + 1, previous[j-1] + substitution))
         previous = current
     return previous[-1]
+
+
+@lru_cache(maxsize=4096)
+def phonetic_middle_match(reference, left, right):
+    """Compare one distinguishing word with two ASR words in a repeated sentence pattern."""
+    for expected in pronunciations(reference):
+        syllables = sum(p in VOWELS for p in expected)
+        for first in pronunciations(left):
+            for second in pronunciations(right):
+                actual = first + second
+                if expected[-1] != actual[-1] or sum(p in VOWELS for p in actual) != syllables:
+                    continue
+                distance = _distance(expected, actual, vowel_cost=.25, feature_credit=True)
+                if distance <= .4 * max(len(expected), len(actual)):
+                    return True
+    return False
+
+
+@lru_cache(maxsize=8192)
+def changed_final_consonant(reference, heard):
+    """One different final stop or fricative after the same onset and vowel."""
+    if reference.startswith(heard) or heard.startswith(reference):
+        return False
+    for expected in pronunciations(reference):
+        if len(expected) < 3 or expected[0] not in CONSONANTS or expected[-2] not in VOWELS:
+            continue
+        for actual in pronunciations(heard):
+            if (actual[:-1] == expected[:-1] and actual[-1] != expected[-1]
+                    and actual[-1] in CONSONANTS and expected[-1] in CONSONANTS
+                    and CONSONANTS[expected[-1]][2] == CONSONANTS[actual[-1]][2]
+                    and CONSONANTS[expected[-1]][2] in {'stop', 'fricative'}):
+                return True
+    return False
 
 
 @lru_cache(maxsize=8192)
@@ -159,6 +194,20 @@ def phonetic_word_credit(reference, heard):
                     and _distance(expected, actual, vowel_cost=.25) <= 2.25):
                 credit = .5
     return credit
+
+
+@lru_cache(maxsize=8192)
+def close_cluster_variant(reference, heard):
+    """A similar internal word with an extra final stop, e.g. /s ae ng/ vs /s eh n t/."""
+    for expected in pronunciations(reference):
+        if len(expected) < 3 or expected[-2] not in VOWELS or expected[-1] not in CONSONANTS:
+            continue
+        for actual in pronunciations(heard):
+            if (actual[-2:] in REDUCIBLE_FINAL_CLUSTERS and expected[:-2] == actual[:-3]
+                    and (expected[-2] == actual[-3] or close_phone_features(expected[-2], actual[-3]))
+                    and (expected[-1] == actual[-2] or close_phone_features(expected[-1], actual[-2]))):
+                return True
+    return False
 
 
 @lru_cache(maxsize=8192)

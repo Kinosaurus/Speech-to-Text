@@ -309,6 +309,9 @@ class AlignmentMatcher(CheckpointMatcher):
         value = float(checkpoint.get("threshold", self.default_threshold))
         return max(value, self.recovery_threshold) if recovering else value
 
+    def _passes_threshold(self, span, recovering):
+        return span.score >= self._threshold(self._scene(span.end), recovering)
+
     def _reject_candidate(self, ambiguous):
         self.confirmations = 0
         self._pending_scene = None
@@ -358,7 +361,7 @@ class AlignmentMatcher(CheckpointMatcher):
         recovering = level > 0
         candidates = self._alignment_candidates(low, high)
         candidates = [span for span in candidates
-                      if span.score >= self._threshold(self._scene(span.end), recovering)
+                      if self._passes_threshold(span, recovering)
                       and span.matched_words >= math.ceil(span.query_words * float(
                           (self.checkpoints[self._scene(span.end)] if self._scene(span.end) >= 0 else {})
                           .get("min_coverage", self.default_min_coverage)))]

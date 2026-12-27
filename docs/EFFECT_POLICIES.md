@@ -20,6 +20,14 @@ fresh update that extends the same match. If two places in the book remain
 plausible, the tracker waits for more text. Adjacent recognition repeats can be
 ignored when locating the reader.
 
+There is one additional way to locate the reader at the start of a stream.
+Before any progress or manual page selection, a complete opening line of
+7–24 recognized words can identify a later checkpoint. It must account for
+every non-article word on both sides, have at least five distinct exact words,
+and end with the exact last three words. The phrase must score at least 92%
+and pass the ordinary landing cue check. A competing reading blocks this
+shortcut. As with a forward jump, earlier checkpoints stay silent.
+
 When an alignment would move the position just one word onto the next page
 before its cue, the words on both sides of the page break must match. This
 keeps an unrelated word at the end of a reread from turning the page.
@@ -59,6 +67,23 @@ checkpoint phrase. It declares effect meaning, not an ASR correction or a
 dictionary of replacements. Without this declaration, a generic similarity
 guard cannot know which internal word is essential to the effect.
 
+### Short sentences after a recognized line
+
+Once the previous checkpoint has fired and progress is inside the adjoining
+4–7 word cue, the final word of that previous line can supply one exact word
+of context. It must still be present directly before the new line. The new
+line needs at least four spoken words, an exact first word, two distinct exact
+words and a complete ending. It can omit one internal article and contain up
+to two spelling or sound substitutions. A changed ending must retain the
+last two sounds and earn at least three quarters of a word. A weaker internal
+sound match can earn half credit. The score includes the exact context word.
+This rule cannot locate a reader or select a later checkpoint.
+
+Both new rules require separate updates for the last two words of the same
+utterance. The final word must extend the previous transcript on newer audio
+within two seconds. Required words must match exactly. Neither rule changes
+the transcript, the book text or the settings for other matching paths.
+
 The pilot policy file is `benchmarks/pilot_effect_policy.json`. It requires
 `hibernate` for the hibernation one-shot. The additional-reader importer now
 applies that authored policy; existing local manifests were versioned with their
@@ -91,6 +116,100 @@ seconds of the first confirmation. This applies to the expected cue or the
 one immediately after it, with the usual minimum word count. The unmatched
 word adds no confirmation and a skipped cue stays silent.
 
+## Hesitation, repetition and unfinished words
+
+Two additional ways to confirm a one-shot cue use separate observations
+within a single recognition segment. Both require a unique cue on the
+current page and a stability setting of two. The transcript stays intact.
+
+**Repeated words.** For a five-word cue, the tracker can use the last six
+recognized words when a reader repeats a word more times than printed.
+The ordinary cue check must support at least four words in order, including
+three distinct exact matches, the penultimate word and an exact final word.
+The six tokens must come from at least four updates. The penultimate and
+final words must arrive in successive updates, at most two seconds apart.
+This permits a local score of 80% with the usual 82% threshold. A higher
+configured threshold, coverage over 80%, a negation in the candidate, a
+missing required word or a competing checkpoint prevents this exception.
+
+The expected cue is eligible. Once a checkpoint has played, the tracker
+can also consider the next cue if the reader missed one. For example,
+“see built built the whittle nest” can finish “She built the little nest”
+on “nest”. The skipped effect stays silent.
+
+**Finishing an exact cue.** Once reading progress is inside a cue of at
+least five words, the tracker can remember an exact prefix up to the last
+word if it contains at least three distinct words across at least three
+updates. A partial spelling of the final word can appear in between.
+For example, “the horse can run” followed by “the horse can run f” and then
+“the horse can run fast” can fire on “fast”. The partial spelling alone
+adds no confirmation. The full ending must arrive within three updates and
+three seconds of the prefix. Replacing the prefix or inserting unrelated
+words discards the extra evidence.
+
+## Completing an imperfect reading
+
+The expected one-shot cue can use extra evidence once the tracker has
+confirmed a position inside it, one to three words from the end. The next
+part of the same utterance must retain that prefix, including two exact
+words at the confirmed position. It must append the remaining number of
+words within two seconds and four recognition updates. An operator page
+selection alone supplies no evidence.
+
+* With six or more exact words before the ending and at least four distinct
+  words in that prefix, the last word may differ by one final consonant.
+  The dictionary pronunciations must agree up to the last sound. Both
+  endings must be stops or both must be fricatives. For example, `bag`
+  can finish a line ending in `bat`. A different ending for the same
+  prefix elsewhere in the book rules out this shortcut.
+* For cues of at least 12 words, at least ten words and 60% of the cue
+  must match exactly in order. Five consecutive matches must identify a
+  unique passage in the book. A full alignment covering the cue can score
+  as low as 78% here. The last word must be exact or have the final
+  consonant change above. A changed consonant requires confirmed progress
+  to the immediately preceding word.
+
+These checks retain the measured alignment score and the transcript.
+The alignment still has to meet word coverage and ambiguity checks. The
+extra evidence cannot replace a required word or an omitted negation.
+Raising coverage above 80%, the score threshold above 82%, or stability
+above two disables this recovery. A real substitution can sound close
+enough to play an effect before a reader corrects it.
+
+## Recovery at a sentence boundary
+
+Two additional checks can recover cues when recognition loses the opening
+of a sentence. Neither establishes the initial reading position.
+
+**Distinct endings.** If the preceding checkpoint fired and the next cue
+starts immediately after it, normal alignment must first reach the word
+before the ending and then confirm the endpoint. The tracker can accept a
+unique ending of four distinct words. The first three must already have
+matched exactly in the preceding update. The final word must arrive within
+two seconds in the same utterance and match exactly or omit a final plural
+`s` from a word of at least five letters.
+
+This fallback applies to one-shot cues of six or more words. It allows two
+lost opening words, then at most one substitution before the final four
+words. The remaining cue must meet the configured coverage. Coverage above
+80% disables this fallback. Required words and printed negations cannot be
+dropped. The original transcript stays visible.
+
+**Short cues.** A unique short cue that has one exact observation can
+receive its second confirmation from the next sentence. The tracker must
+already be within one word of the cue's start. Within two seconds and four
+updates, the same utterance must retain the original cue and supply one
+misheard opening word followed by three distinct, exact words that occur
+together only once in the book. The next cue must be adjacent, on the
+same page and at least five words long.
+
+The next cue still needs its own ending on fresh audio. The tracker can
+use the preceding short cue as context if the remainder matches exactly
+and the ordinary score, coverage and required-word checks pass. Closely
+spaced cues can trigger on consecutive updates.
+
+## Interruptions and speaker prompts
+
 If the tracker is waiting for a reader to finish a cue after an interruption,
 five distinct consecutive words that identify a unique later passage let
 normal tracking resume. The unfinished cue still needs its own evidence.
@@ -118,6 +237,55 @@ candidate for the already acquired next checkpoint, inside the ordinary search
 bounds, provided its text is unique in the book. Exact groups receive full
 credit in book-word units, and fuzzy words contribute their spelling scores.
 The normal confirmation rules still apply.
+
+## Distinguishing similar five-word cues by sound
+
+When two or more checkpoints share their first two and last two words,
+the tracker can distinguish the middle word even at the start of reading.
+The four surrounding words must match exactly. The recognizer must supply
+the middle word as two tokens. The previous update must already contain
+everything except the last word, which must arrive alone on newer audio
+in the same utterance within two seconds.
+
+The tracker combines the two tokens' dictionary pronunciations and compares
+them with each candidate's middle word. It requires the same syllable count
+and final sound. A vowel change costs 0.25, a consonant differing by one
+articulatory feature costs 0.5, and other edits cost 1. The total may be at
+most 40% of the longer pronunciation's length. Exactly one checkpoint must
+qualify, counting earlier checkpoints as competitors even after they play.
+
+This rule can trigger the current one-shot cue or the one immediately
+after it on the tracked page, within the normal forward window. It cannot
+replace a required middle word or a negation. The effect still needs
+permission. The four exact matches provide 80% coverage and the sound
+match adds half a word of credit for a 90% score. Stronger author settings
+can prevent playback. The tracker preserves the original transcript.
+
+This tolerance can credit a different word with similar sounds. For example,
+“two cherries” can support “blueberries” if only that line qualifies. Mark
+the distinguishing word as required when this would change the meaning of
+an effect.
+
+## One misrecognized word inside a cue
+
+Once spoken words have established the reader's position, the next unique
+one-shot cue can tolerate one interior word being heard as one or two other
+words. The cue must contain at least five words. Every other word must match
+exactly in order, including the first word and a fresh ending. The recognition
+update must end there. The wrong word gets no credit. Up to five matching
+words immediately before the cue can count toward the alignment score, while
+coverage is checked on the cue itself.
+
+This rule cannot replace a required word or a negation. It rejects immediate
+repeats even when the two transcripts differ slightly. It also rejects a
+phrase that matches another passage exactly or still fits two places in the
+book. Selecting a page alone supplies no spoken context. The transcript
+stays unchanged.
+
+With two confirmations configured, earlier progress covering at least two
+unchanged cue words can supply the first confirmation. The exact ending must
+arrive on newer audio within 12 seconds and 12 recognition updates for that
+confirmation to count.
 
 ## Two adjacent words omitted inside a cue
 
