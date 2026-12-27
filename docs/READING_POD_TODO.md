@@ -3,23 +3,17 @@
 ## Update the checkout
 
 - [ ] End the experience, stop the panel in its terminal, then save and close MapMap. Keep the local project and calibration under `output/`.
-- [ ] On an existing Windows installation, pull from the repository root in PowerShell. The [cue confirmation and forward tracking changes](EFFECT_POLICIES.md) take effect when the Python panel restarts. Keep the existing Nemotron model and MapMap installation. For a fresh installation, follow the [Windows setup guide](READING_POD_SETUP.md).
+- [ ] On an existing Windows installation, pull from the repository root in PowerShell. The [reading position, pronunciation and restart improvements](EFFECT_POLICIES.md) take effect when the Python panel restarts. Keep the existing Nemotron model and MapMap installation. For a fresh installation, follow the [Windows setup guide](READING_POD_SETUP.md).
 
   ```powershell
   git switch main
   git pull --ff-only origin main
   git rev-parse --short HEAD
   git rev-parse --short origin/main
-  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_fresh_cue_endpoints.py" -q
-  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_page_jump.py" -q
-  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_contextual_phonetic_progress.py" -q
-  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_manual_page_jump.py" -q
-  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unfinished_endpoint.py" -q
-  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_grouped_completion.py" -q
-  .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_internal_omission.py" -q
+  .\.venv\Scripts\python.exe -B -m unittest discover -s tests -q
   ```
 
-- [ ] Confirm the two commit IDs match and the tests report **OK**. The first test file covers a misheard word after an exact cue, including a missed previous checkpoint. If **Start on page** and **Jump to page** already work, this tracker update needs no frontend rebuild. If those controls are missing, rebuild the panel. Run the first command only if the panel dependencies are missing or have changed.
+- [ ] Confirm the two commit IDs match and the tests finish with **OK**. Some tests deliberately simulate server errors. Check the final test summary. If **Start on page** and **Jump to page** already work, this update needs no frontend rebuild. If those controls are missing, rebuild the panel. Run the first command only if the panel dependencies are missing or have changed.
 
   ```powershell
   npm.cmd --prefix operator-panel ci
@@ -38,7 +32,7 @@
 ## Test the DJI microphone and projection
 
 - [ ] Connect the DJI USB receiver and turn on the transmitter. Under **Microphone**, choose **Wireless Mic Rx**. Reopen the menu if you plugged it in after launch. Each mic should appear once alongside **System default**. If the old driver list appears, check that the build succeeded, restart the panel and refresh the tab with **Ctrl+F5**.
-- [ ] Select **Nemotron · 160 ms**. In **Preflight**, start the recognition server if needed and wait for **Ready**. The panel picks a compatible 16 kHz interface automatically. This receiver used MME on the development PC.
+- [ ] Select **Nemotron · 160 ms** and leave book hints at **Medium**. This release keeps the server's default boost of 1.0. The stronger hint and longer chunk experiments are separate. In **Preflight**, start the recognition server if needed and wait for **Ready**. The panel picks a compatible 16 kHz interface automatically. This receiver used MME on the development PC.
 - [ ] Select **Mila and the Sky Garden**. Set Windows to **Extend**, choose **Preflight → Open MapMap**, and verify the selected story loads on UDP 12346. Select the projector under **View → Output screen**, press **Ctrl+F** and check the grid. If alignment has changed, use **Fit output**, adjust all three walls, then **Save and apply to all scenes**.
 - [ ] Leave **Save recording** off. Click **Start experience**, wait for **Listening** and read [Mila's opening line](READING_POD_SETUP.md#start-and-check-the-pod). Confirm the meter moves with your voice, the transcript updates and the Silver Seed video and chime each play once. Keep reading for at least 30 seconds to check for timeouts.
 - [ ] Pause, then speak again. **Very low input** appears after five seconds at or below −54 dBFS. Room noise may keep the level above that threshold. If the warning persists while speaking, check transmitter power, pairing and mute. If **Near clipping** appears, lower the mic gain.
@@ -64,6 +58,9 @@ Use the physical book, DJI mic and live projector. Start each separate attempt w
 - [ ] Pause for 10 seconds, then 30 seconds just before the final trigger word. Finish the word and check that the scene plays once. On pages 19 and 21 the 30-second simulation needed one extra word.
 - [ ] Start the final word twice before finishing it. Watch for an early animation on the first syllable. In a simulated replay with repeated half-words, early scenes fell from 9 of 14 to 1 of 14. **29 (Skyward)** still fired early. Try a repeated word, “um” and a restart together on **8, 26, 29, 33 and 35**, which missed in that test.
 - [ ] Skip one internal word on **17 (Night Tiger Reveal)**. A simulated reading with one middle word omitted per cue reached 13 of 14 scenes.
+- [ ] On **35**, omit the last cue word and keep reading for three more words. Watch for an unwanted animation. This occurred in three simulated runs. Reset and repeat with the complete cue to confirm it can still play.
 - [ ] Skip two adjacent words in the middle of each cue while reading the rest of the passage. Simulated word-by-word transcripts improved from 3 to 11 of 14 scenes. Pages **6, 14 and 17** still stayed silent. Repeat at other positions in the cue and check that stopping before the final word or restarting does not play a scene early.
 - [ ] Test automatic recovery separately. Click **Reset experience** and read directly from page 19 without using the page controls. Check that the panel finds the page without playing skipped scenes. Have an adult and child alternate reading. Check that unrelated conversation and repeated lines cause no extra effects.
+- [ ] Repeat a word, start the last word, then say it fully. Check that the scene plays only once. Try two similar lines in succession and check that the tracker waits for the words that distinguish them. Look at **Match evidence** if it chooses the wrong line.
+- [ ] Measure the delay between the end of the spoken cue and the first visible animation on all three walls. Write down several timings, the page and any early or duplicate playback. Use an adult reader for this check before the supervised trial.
 - [ ] For each problem, note the page, speech model, what appeared in the transcript and whether the effect was early, late, missed, duplicated or on the wrong page. Accept close pronunciations when the intended scene plays at the right time. Keep children's audio and transcripts private. Disable **Save recording** unless permissions cover audio capture. The panel still saves transcripts locally.
