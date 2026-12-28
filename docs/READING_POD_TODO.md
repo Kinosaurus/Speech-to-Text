@@ -1,5 +1,7 @@
 # Reading Pod checklist for the other Windows PC
 
+For the private 219-recording test ZIP, start with [Run the Reading Pod test kit](READING_POD_TEST_KIT.md). It covers extraction, audio verification, optional fresh decoding and the Night Tiger simulations. This update adds offline tests. It leaves the live panel on the existing Nemotron model and boost 1.0.
+
 ## Update the checkout
 
 - [ ] End the experience, stop the panel in its terminal, then save and close MapMap. Keep the local project and calibration under `output/`.
