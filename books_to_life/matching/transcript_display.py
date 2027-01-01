@@ -43,7 +43,8 @@ class TranscriptEvidence:
         cue_words = getattr(match, 'cue_word_evidence', ())
         reason = getattr(match, 'effect_suppression_reason', None)
         evidence = None
-        if (words or cue_words or reason) and (not getattr(match, 'duplicate', False) or reason or match.triggered):
+        source = getattr(match, 'confirmation_source', None)
+        if source or ((words or cue_words or reason) and (not getattr(match, 'duplicate', False) or reason or match.triggered)):
             evidence = {
                 'words': [asdict(word) for word in words],
                 'cue_words': [asdict(word) for word in cue_words],
@@ -51,6 +52,8 @@ class TranscriptEvidence:
                 'required': match.confirmations_required,
                 'reason': reason,
             }
+            if source:
+                evidence['confirmation_source'] = source
         return {
             'text': text,
             'partial': list({**self.confirmed, **current}.values()),

@@ -50,37 +50,21 @@ def load_model(path, chunk_ms=160, *, enable_hints=True):
     return model
 
 
-class NemotronSession:
-    @property
-    def configuration(self):
-        return dict(chunk_ms=self.chunk_ms, att_context=[70, self.chunk_ms // 80 - 1], boost=self._hint_boost)
+class _Decoder:
+    """One RNN-T predictor and its independent, replaceable phrase graph."""
 
-    def __init__(self, model, *, chunk_ms=160, phrases=(), boost=1.0):
-        from nemo.collections.asr.parts.utils.streaming_utils import CacheAwareStreamingAudioBuffer
+    def __init__(self, model, boost):
         self.model = model
-        self.chunk_ms = chunk_ms
-        self.buffer = CacheAwareStreamingAudioBuffer(model, online_normalization=False)
-        self.raw = np.empty(0, dtype=np.float32)
-        self.cache_channel, self.cache_time, self.cache_length = model.encoder.get_initial_cache_state(batch_size=1)
         self.previous_hypotheses = None
-        self.previous_pred = None
         self.text = ''
-        self.finalized = False
-        self.processed_frames = 0
         self._biasing_request = None
         self._hint_phrases = ()
         self._hint_boost = boost
-        self.set_hints(phrases)
 
-    def set_hints(self, phrases):
+    def _replace_hints(self, phrases):
         """Replace the phrase graph between calls, retaining the live hypothesis."""
-        if phrases is None or isinstance(phrases, str):
-            phrases = hint_phrases(phrases)
-        phrases = tuple(phrases)
         if phrases == self._hint_phrases:
             return False
-        if self.finalized:
-            raise ValueError('Cannot change hints after the stream ends.')
         from nemo.collections.asr.parts.context_biasing.biasing_multi_model import BiasingRequestItemConfig
         from nemo.collections.asr.parts.context_biasing.boosting_graph_batched import BoostingTreeModelConfig
         from nemo.collections.asr.parts.utils.rnnt_utils import Hypothesis
@@ -120,6 +104,88 @@ class NemotronSession:
             old_request.remove_from_multi_model(graph)
         return True
 
+    def _decode(self, encoded, lengths):
+        self.previous_hypotheses = self.model.decoding.rnnt_decoder_predictions_tensor(
+            encoder_output=encoded, encoded_lengths=lengths, return_hypotheses=True,
+            partial_hypotheses=self.previous_hypotheses)
+        self.text = self.previous_hypotheses[0].text
+
+    def close(self):
+        if self._biasing_request is not None:
+            computer = self.model.decoding.decoding.decoding_computer
+            self._biasing_request.remove_from_multi_model(computer.biasing_multi_model)
+            self._biasing_request = None
+
+
+def _phrases(value):
+    return tuple(hint_phrases(value) if value is None or isinstance(value, str) else value)
+
+
+class NemotronSession(_Decoder):
+    """The primary decoder owns the acoustic stream shared with the optional short decoder."""
+
+    @property
+    def configuration(self):
+        result = dict(chunk_ms=self.chunk_ms, att_context=[70, self.chunk_ms // 80 - 1], boost=self._hint_boost)
+        if self.nemotron_mode:
+            result['nemotron_mode'] = self.nemotron_mode
+        if self.short is not None:
+            result['short_boost'] = self.short._hint_boost
+        return result
+
+    def __init__(self, model, *, chunk_ms=160, phrases=(), boost=1.0, nemotron_mode=None, short_phrases=None):
+        if nemotron_mode not in (None, 'original', 'dual'):
+            raise ValueError('Unknown Nemotron mode.')
+        if nemotron_mode and chunk_ms != 160:
+            raise ValueError('Reading Pod modes require a Nemotron server with 160 ms chunks.')
+        from nemo.collections.asr.parts.utils.streaming_utils import CacheAwareStreamingAudioBuffer
+        super().__init__(model, 1.3 if nemotron_mode else boost)
+        self.nemotron_mode = nemotron_mode
+        self.short = _Decoder(model, 1.0) if nemotron_mode == 'dual' else None
+        self.chunk_ms = chunk_ms
+        self.buffer = CacheAwareStreamingAudioBuffer(model, online_normalization=False)
+        self.raw = np.empty(0, dtype=np.float32)
+        self.cache_channel, self.cache_time, self.cache_length = model.encoder.get_initial_cache_state(batch_size=1)
+        self.previous_pred = None
+        self.finalized = False
+        self.processed_frames = 0
+        try:
+            self.set_hints(phrases, short_phrases=short_phrases)
+        except Exception:
+            self.close()
+            raise
+
+    def set_hints(self, phrases, *, short_phrases=None):
+        if self.finalized:
+            raise ValueError('Cannot change hints after the stream ends.')
+        if self.short is None and short_phrases is not None:
+            raise ValueError('Short hints require dual Nemotron.')
+        full, short = _phrases(phrases), _phrases(short_phrases)
+        changed = self._replace_hints(full)
+        if self.short is not None:
+            changed = self.short._replace_hints(short) or changed
+        return changed
+
+    def _stream_step(self, **kwargs):
+        if self.short is None:
+            result = self.model.conformer_stream_step(
+                **kwargs, previous_hypotheses=self.previous_hypotheses,
+                previous_pred_out=self.previous_pred, return_transcription=True)
+            (self.previous_pred, hypotheses, self.cache_channel, self.cache_time,
+             self.cache_length, self.previous_hypotheses) = result
+            self.text = hypotheses[0].text
+            return
+        # Mirror the pinned NeMo conformer_stream_step RNN-T path. Advance
+        # the encoder cache once and decode exactly those frames twice.
+        (encoded, lengths, self.cache_channel, self.cache_time,
+         self.cache_length) = self.model.encoder.cache_aware_stream_step(**kwargs, bypass_pre_encode=False)
+        encoded = self.model._apply_prompt_to_encoded(encoded)
+        self._decode(encoded, lengths)
+        self.short._decode(encoded, lengths)
+
+    def _snapshot(self):
+        return (self.text, self.short.text) if self.short is not None else self.text
+
     def _drain(self, final=False):
         import torch
         with torch.inference_mode(), torch.autocast('cuda', dtype=torch.bfloat16):
@@ -149,21 +215,16 @@ class NemotronSession:
             if chunk is None:
                 break
             data, length = chunk
-            result = self.model.conformer_stream_step(
+            previous = self._snapshot()
+            self._stream_step(
                 processed_signal=data, processed_signal_length=length,
                 cache_last_channel=self.cache_channel, cache_last_time=self.cache_time,
                 cache_last_channel_len=self.cache_length,
                 keep_all_outputs=final and self.buffer.is_buffer_empty(),
-                previous_hypotheses=self.previous_hypotheses,
-                previous_pred_out=self.previous_pred,
-                drop_extra_pre_encoded=0 if step == 0 else self.model.encoder.streaming_cfg.drop_extra_pre_encoded,
-                return_transcription=True)
-            (self.previous_pred, hypotheses, self.cache_channel, self.cache_time,
-             self.cache_length, self.previous_hypotheses) = result
-            text = hypotheses[0].text
-            if text != self.text:
-                self.text = text
-                updates.append(text)
+                drop_extra_pre_encoded=0 if step == 0 else self.model.encoder.streaming_cfg.drop_extra_pre_encoded)
+            snapshot = self._snapshot()
+            if snapshot != previous:
+                updates.append(snapshot)
             self.processed_frames = min(self.buffer.buffer_idx, stable)
         return updates
 
@@ -177,10 +238,11 @@ class NemotronSession:
         if not self.finalized:
             self._drain(final=True)
             self.finalized = True
-        return self.text
+        return self._snapshot()
 
     def close(self):
-        if self._biasing_request is not None:
-            computer = self.model.decoding.decoding.decoding_computer
-            self._biasing_request.remove_from_multi_model(computer.biasing_multi_model)
-            self._biasing_request = None
+        try:
+            super().close()
+        finally:
+            if self.short is not None:
+                self.short.close()

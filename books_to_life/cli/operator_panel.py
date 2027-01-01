@@ -13,14 +13,18 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from threading import Condition, Lock, RLock, Thread
+from threading import Condition, Event, Lock, RLock, Thread
 from time import monotonic
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from uuid import uuid4
 
 import websocket
 
-from books_to_life.matching.timely_matcher import TimelyEvidenceMatcher
+from books_to_life.cli.keen_bridge import KeenBridge, SDK_FILES, sdk_directory
+from books_to_life.runtime.mapmap_listener import check_mapmap_listener
+from books_to_life.runtime.preflight_audio import audio_checks
+from books_to_life.runtime.preflight_story import book_qr, read_passage, story_checks
+from books_to_life.runtime.preflight_recognition import check_external, probe_nemo
 from books_to_life.runtime.audio_runtime import microphone_choices
 from books_to_life.runtime.mapmap_cues import DEFAULT_FADE_MS, MapMapCue
 from books_to_life.runtime.mapmap_output import detect_output_size
@@ -49,6 +53,8 @@ HINT_LEVELS = {'low': (0, 24), 'medium': (2, 64), 'high': (4, 96)}
 FADE_OPTIONS_MS = (0, 250, DEFAULT_FADE_MS, 750, 1000)
 TRIGGER = re.compile(r'^\[TRIGGER\] ([^:]+):')
 TRANSCRIPT_PREFIX = '[PANEL_TRANSCRIPT] '
+KEEN_PCM = '[KEEN_PCM] '
+KEEN_STATE = '[KEEN_STATE] '
 MICROPHONE_PREFIX = '[MICROPHONE] '
 MIC_LEVEL = re.compile(r'^\[MIC_LEVEL\] (-?\d{1,2})$')
 _microphone_lock = Lock()
@@ -73,19 +79,7 @@ def load_passages(*, book_errors=None):
         if reader != story and (story, reader) != ('sample', 'demo'):
             continue
         try:
-            data = json.loads(manifest.read_text(encoding='utf-8-sig'))
-            if not isinstance(data, dict) or not isinstance(data.get('title'), str) or not data['title'].strip():
-                raise ValueError('Book manifest must be an object with a non-empty title.')
-            matcher = TimelyEvidenceMatcher(data)
-            # Some imported checkpoints have word ranges but no explicit page.
-            for checkpoint, (start, _) in zip(matcher.checkpoints, matcher.checkpoint_ranges):
-                if checkpoint.get('page') is None:
-                    checkpoint['page'] = next(number for number, (left, right) in matcher.page_ranges.items()
-                                              if left <= start < right)
-            passage = {'id': story, 'title': data['title'], 'pages': sorted(data['pages'], key=lambda p: p['page']),
-                       'checkpoints': matcher.checkpoints}
-            # Reject nonfinite numbers and invalid Unicode before serving the catalog.
-            json.dumps(passage, ensure_ascii=False, allow_nan=False).encode('utf-8')
+            passage = read_passage(story, manifest)
         except (OSError, ValueError, TypeError, OverflowError, RecursionError) as error:
             logging.getLogger(__name__).warning('Skipping book manifest %s: %s', manifest, error)
             if book_errors is not None:
@@ -106,73 +100,9 @@ def cue_preview_url(passage, checkpoint):
     return '/cue-preview/' + quote(passage, safe='') + '/' + quote(str(checkpoint), safe='') + '.mp4'
 
 
-def check_nemo(port, backend='parakeet-nemo'):
-    endpoint = f'127.0.0.1:{port}'
-    uid = str(uuid4())
-    connection = None
-    try:
-        connection = websocket.create_connection(
-            f'ws://{endpoint}', timeout=3, http_no_proxy=['127.0.0.1'],
-        )
-        connection.send(json.dumps({'uid': uid, 'model': backend, 'language': 'en'}))
-        reply = json.loads(connection.recv())
-        if (isinstance(reply, dict) and reply.get('uid') == uid
-                and reply.get('message') == 'SERVER_READY' and reply.get('backend') == backend):
-            detail=f'SERVER_READY from {endpoint}.'
-            if isinstance(reply.get('chunk_ms'),int) and isinstance(reply.get('right_ms'),int):
-                detail+=f' Updates every {reply["chunk_ms"]} ms; future context {reply["right_ms"]} ms.'
-            elif isinstance(reply.get('chunk_ms'), int):
-                detail += f' Nemotron streams in {reply["chunk_ms"]} ms chunks.'
-            return {'state': 'ready', 'detail': detail}
-        if isinstance(reply, dict) and reply.get('uid') == uid and reply.get('status') == 'ERROR':
-            return {'state': 'error', 'detail': f'{endpoint} reported: {str(reply.get("message"))[:200]}'}
-        return {'state': 'error', 'detail': f'Unexpected reply from {endpoint}. Check the NeMo server.'}
-    except (OSError, ValueError, websocket.WebSocketException):
-        return {'state': 'error', 'detail': f'No SERVER_READY from {endpoint}. Check the NeMo server in WSL.'}
-    finally:
-        if connection is not None:
-            connection.close(timeout=0.5)
-
-
-def check_mapmap_listener(port):
-    endpoint = f'UDP {port}'
-    unavailable = {'state': 'unknown', 'detail': f'Could not verify the MapMap listener on {endpoint}.'}
-    if sys.platform != 'win32':
-        return unavailable
-
-    command = f'''
-$ErrorActionPreference = 'Stop'
-$listeners = @(Get-NetUDPEndpoint -ErrorAction Stop | Where-Object {{
-    $_.LocalPort -eq {port} -and $_.LocalAddress -in '127.0.0.1', '0.0.0.0'
-}})
-if ($listeners.Count -eq 0) {{ 'missing'; exit }}
-foreach ($listener in $listeners) {{
-    $owner = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
-    if ($owner.ProcessName -ieq 'MapMap') {{ "mapmap:$($owner.Id)"; exit }}
-}}
-'other'
-'''
-    try:
-        result = subprocess.run(
-            ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
-            capture_output=True, text=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return unavailable
-    if result.returncode:
-        return unavailable
-    reply = result.stdout.strip()
-    if match := re.fullmatch(r'mapmap:(\d+)', reply):
-        return {'state': 'ready', 'detail': f'MapMap owns {endpoint}. Use the test scene to check playback.',
-                'pid': int(match[1])}
-    match reply:
-        case 'missing':
-            return {'state': 'error', 'detail': f'No listener on {endpoint}. Open MapMap and verify its OSC port.'}
-        case 'other':
-            return {'state': 'error', 'detail': f'Another process owns {endpoint}. Check the MapMap OSC port.',
-                    'reason': 'port_in_use'}
-        case _:
-            return unavailable
+def check_nemo(port, backend='parakeet-nemo', *, mode='original', test_audio=False):
+    return probe_nemo(port, backend, str(uuid4()), mode=mode, test_audio=test_audio,
+                      connect=websocket.create_connection)
 
 
 class Sessions:
@@ -218,6 +148,11 @@ class Sessions:
         self.level_changed = Condition(self.lock)
         self.mic_sample = None
         self.process = None
+        self.scan_token = uuid4().hex
+        self.scan_cancel = None
+        self.book_codes = {book_qr(key): key for key in passages}
+        self.keen = None
+        self.keen_sdk = sdk_directory(ROOT)
         self.update_thread = None
         self.recognition = RecognitionServer(ROOT, ports.get(DEFAULT_RECOGNITION_MODEL, 9097),
                                              self.probe_recognition, **(recognition_options or {}))
@@ -238,12 +173,18 @@ class Sessions:
             passage = saved if saved in passages else ('sample' if 'sample' in passages else next(iter(passages)))
             self.prepare_story(passage)
 
+    @property
+    def occupied(self):
+        return self.process is not None or self.scan_cancel is not None
+
     def status(self):
         with self.lock:
             return {**self.state, 'fired': self.state['fired'][:], 'scores': self.state['scores'].copy(),
+                    'scan_token': None if self.occupied else self.scan_token,
+                    'keen': self.keen.status() if self.keen and not self.keen.closed else None,
                     # A readiness probe can block a reconnect to the single-client server.
-                    'recognition': self.recognition.snapshot(refresh=self.process is None),
-                    'mapmap': self.mapmap_application.snapshot() if self.mapmap_application else None,
+                    'recognition': self.recognition.snapshot(refresh=not self.occupied),
+                    'mapmap': self.mapmap_application.snapshot(refresh=self.scan_cancel is None) if self.mapmap_application else None,
                     'cue_status': self.state['cue_status'].copy(),
                     'match_evidence': self.state['match_evidence'].copy(),
                     'message': self.state['message'] or (self.cue.playback_error if self.cue else '') or ''}
@@ -275,7 +216,7 @@ class Sessions:
     def recognition_action(self, action, backend=None):
         if backend is not None and backend not in NEMO_MODELS:
             raise ValueError('Choose Parakeet NeMo or Nemotron.')
-        if action == 'start' and self.process is not None:
+        if self.scan_cancel is not None or (action == 'start' and self.process is not None):
             raise ValueError('End the current experience before starting or switching recognition servers.')
         def finish_reading():
             self.end()
@@ -289,7 +230,7 @@ class Sessions:
 
     def open_mapmap(self):
         with self.lock:
-            if self.process is not None:
+            if self.occupied:
                 raise ValueError('End the active experience before opening MapMap.')
             if not self.mapmap_application:
                 raise ValueError('Start the panel with the Reading Pod master project and selected-story directory.')
@@ -331,7 +272,7 @@ class Sessions:
         if not isinstance(passage, str) or passage not in self.passages:
             raise ValueError('Choose a listed story.')
         with self.lock:
-            if self.process is not None:
+            if self.occupied:
                 raise ValueError('End the active experience before switching stories.')
             if self.mapmap_application and self.mapmap_application.snapshot(refresh=False)['state'] == 'starting':
                 raise ValueError('Wait for MapMap to finish opening before switching stories.')
@@ -351,7 +292,7 @@ class Sessions:
         if not any(str(item['id']) == checkpoint for item in self.passages[passage][1]['checkpoints']):
             raise ValueError('Choose a checkpoint in the selected passage.')
         with self.lock:
-            if self.process is not None:
+            if self.occupied:
                 raise ValueError('End the active experience before editing scene assignments.')
             if not self.cue or self.assignment_file is None:
                 raise ValueError('The MapMap bridge is not configured for scene assignments.')
@@ -368,7 +309,7 @@ class Sessions:
         if type(fade_ms) is not int or fade_ms not in FADE_OPTIONS_MS:
             raise ValueError('Choose a listed MapMap transition duration.')
         with self.lock:
-            if self.process is not None:
+            if self.occupied:
                 raise ValueError('End the active experience before editing the MapMap transition.')
             if not self.cue or self.assignment_file is None:
                 raise ValueError('The MapMap bridge is not configured for transition settings.')
@@ -378,7 +319,7 @@ class Sessions:
     def update_scenes(self, action):
         with self.lock:
             purpose = 'importing scenes' if action == 'import' else 'applying the wall layout'
-            if self.process is not None:
+            if self.occupied:
                 raise ValueError(f'End the active experience before {purpose}.')
             if self.scene_directory is None:
                 raise ValueError(f'Start the panel with a saved MapMap project before {purpose}.')
@@ -425,7 +366,7 @@ class Sessions:
                 checkpoints.append({**checkpoint, 'playback': playback,
                                     'preview_url': url if url in self.preview_files else None,
                                     'mapmap_cue': self.assignments.get(passage, {}).get(ident)})
-            passages.append({**data, 'checkpoints': checkpoints})
+            passages.append({**data, 'checkpoints': checkpoints, 'book_qr': book_qr(passage)})
         return {
             'passages': passages,
             'book_errors': self.book_errors,
@@ -434,6 +375,7 @@ class Sessions:
                 for key, (name, port, hints) in MODELS.items()
             ],
             'default_model': DEFAULT_RECOGNITION_MODEL,
+            'default_nemotron_mode': 'keen',
             'projection': self.cue is not None,
             'mapmap_project': self.cue.project.name if self.cue else None,
             'mapmap_story': self.story_passage,
@@ -445,25 +387,87 @@ class Sessions:
             'microphones': microphones,
         }
 
-    def preflight(self, backend=DEFAULT_RECOGNITION_MODEL):
-        if backend not in NEMO_MODELS:
-            raise ValueError('Choose Parakeet NeMo or Nemotron.')
-        # NeMo accepts one session at a time. Keep Start from racing the probe.
+    def preflight(self, backend=DEFAULT_RECOGNITION_MODEL, *, settings=None):
+        # Polling uses the inexpensive readiness probe. Only a deliberate setup
+        # check exercises the selected decoder with synthetic audio.
+        if not isinstance(backend, str) or backend not in MODELS:
+            raise ValueError('Choose a listed recognition model.')
+        detailed = settings is not None
+        if detailed and not isinstance(settings, dict):
+            raise ValueError('Choose the setup to check.')
+        settings = settings or {}
+        mode = settings.get('nemotron_mode', 'keen') if backend == 'nemotron' else None
+        if backend == 'nemotron' and mode not in ('keen', 'original', 'dual'):
+            raise ValueError('Choose a listed recognition mode.')
+        passage = settings.get('passage')
+        if passage is not None and not isinstance(passage, str):
+            raise ValueError('Choose a listed book.')
+        port = self.ports.get(backend, MODELS[backend][1])
+        began = monotonic()
         with self.lock:
-            if self.process is not None:
-                raise ValueError('End the active experience before checking NeMo.')
-            nemo = check_nemo(self.ports.get(backend, MODELS[backend][1]), backend)
-        if self.mapmap_application:
-            mapmap = self.mapmap_application.check()
-        elif self.cue:
-            mapmap = check_mapmap_listener(self.cue.port)
-        else:
-            mapmap = {'state': 'unconfigured', 'detail': 'Start the panel with the MapMap bridge to test projection.'}
-        return {'nemo': nemo, 'mapmap': mapmap}
+            if self.occupied:
+                raise ValueError('End the active experience before checking setup.')
+            server = self.recognition.snapshot(refresh=False)
+            if backend not in NEMO_MODELS:
+                nemo = check_external(port, MODELS[backend][0])
+            elif server.get('busy') and server['state'] in ('starting', 'restarting'):
+                nemo = dict(state='unknown', summary='Server is starting',
+                            detail='Wait for the server to finish loading and check again.')
+            elif detailed:
+                nemo = check_nemo(port, backend, mode='dual' if mode in ('keen', 'dual') else 'original',
+                                  test_audio=True)
+            else:
+                nemo = check_nemo(port, backend)
+            if self.mapmap_application:
+                mapmap = self.mapmap_application.check()
+            elif self.cue:
+                mapmap = check_mapmap_listener(self.cue.port)
+            else:
+                mapmap = {'state': 'unconfigured', 'detail': 'Start the panel with the MapMap bridge to test projection.'}
+            if not detailed:
+                return {'nemo': nemo, 'mapmap': mapmap}
+            items = story_checks(self, passage, settings.get('start_page'))
+            needs_projection = bool(self.mapmap_cues(passage)) if passage in self.passages else False
+            configured_story = self.story_passage
+            token = self.scan_token
+        # Never hold the session lock during device enumeration or the WSL check.
+        audio = audio_checks(settings.get('microphone', 'default'), keen=mode == 'keen',
+                             sdk=self.keen_sdk, root=ROOT, save=settings.get('save') is True,
+                             distro=self.recognition.distro, device_lock=_microphone_lock)
+        label = 'Nemotron standby' if mode == 'keen' else MODELS[backend][0]
+        recognition = dict(id='recognition', label=label, state=nemo['state'],
+                           summary=nemo.get('summary') or 'Recognition server', detail=nemo['detail'])
+        if nemo['state'] == 'ready' and mode == 'keen':
+            recognition['detail'] += ' This recogniser covers each automatic KeenASR restart every 14 minutes.'
+        if backend in NEMO_MODELS and backend != server.get('backend'):
+            recognition.setdefault('notes', []).append('Start the selected model in the panel before reading.')
+            recognition.update(state='error', summary='Different server selected')
+        if nemo['state'] == 'error' and server.get('log') and backend in NEMO_MODELS:
+            recognition.setdefault('notes', []).append('Server log · ' + server['log'])
+        projection = dict(id='mapmap', label='MapMap OSC', state=mapmap['state'], detail=mapmap['detail'],
+                          summary={'ready': 'Listener detected', 'error': 'Projection unavailable',
+                                   'unknown': 'Listener unverified'}.get(mapmap['state'], 'No projection configured'))
+        if mapmap['state'] == 'ready':
+            if self.story_project and configured_story != passage:
+                projection.update(state='warning', summary='Different book loaded')
+                projection['detail'] += ' Select the intended book in the panel and check again.'
+            elif self.story_project and self.mapmap_application:
+                projection['summary'] = 'Listener and story confirmed' if self.mapmap_application.snapshot(
+                    refresh=False).get('managed') else 'Listener detected'
+            if mapmap.get('pid'):
+                projection['notes'] = [f'MapMap process {mapmap["pid"]} · UDP {self.cue.port}']
+        if not needs_projection and projection['state'] != 'ready':
+            projection.update(state='unconfigured', summary='No assigned projection required')
+        with self.lock:
+            if token != self.scan_token or self.occupied:
+                raise ValueError('The reading session changed during the check. Run Check setup again when idle.')
+        return {'nemo': nemo, 'mapmap': mapmap, 'items': [recognition, *audio, projection, *items],
+                'checked_at': datetime.now().astimezone().isoformat(timespec='seconds'),
+                'elapsed_ms': round((monotonic() - began) * 1000)}
 
     def manual_cue(self, action, body):
         with self.lock:
-            if self.process is not None:
+            if self.occupied:
                 raise ValueError('End the active experience before testing projection.')
             if not self.cue:
                 raise ValueError('The MapMap bridge is not configured.')
@@ -501,7 +505,7 @@ class Sessions:
             if any(type(value) is not int or not 240 <= value <= 8192 for value in size):
                 raise ValueError('Enter output dimensions between 240 and 8192 pixels.')
         with self.lock:
-            if self.process is not None:
+            if self.occupied:
                 raise ValueError('End the active experience before adjusting the output layout.')
             if not self.cue:
                 raise ValueError('The MapMap bridge is not configured.')
@@ -518,7 +522,7 @@ class Sessions:
 
     def wall_layout(self, action=None, body=None):
         with self.lock:
-            if self.process is not None:
+            if self.occupied:
                 raise ValueError('End the active experience before editing the wall layout.')
             if self.scene_directory is None:
                 raise ValueError('Start the panel with a saved MapMap project to edit its wall layout.')
@@ -555,7 +559,68 @@ class Sessions:
             except (KeyError, TypeError, IndexError) as error:
                 raise ValueError('The saved MapMap project has an invalid wall layout.') from error
 
-    def start(self, settings, *, played=()):
+    def scan_book(self, body):
+        """Reserve this idle period before doing any slow preflight or story work."""
+        with self.lock:
+            if self.occupied or self.state['phase'] not in ('idle', 'ended', 'error'):
+                raise ValueError('Book scan ignored. A reading is already in progress.')
+            if not isinstance(body, dict) or body.get('scan_token') != self.scan_token:
+                raise ValueError('This book scan expired. Scan again when the panel is ready.')
+            code = body.get('code')
+            if not isinstance(code, str) or code not in self.book_codes:
+                raise ValueError('Unknown book QR. Use a label for a book installed on this pod.')
+            passage = self.book_codes[code]
+            settings = dict(passage=passage, model='nemotron', nemotron_mode='keen',
+                            microphone=body.get('microphone', 'default'), hints=body.get('hints', True),
+                            strength=body.get('strength', 'medium'), save=body.get('save', False))
+            self._validate_settings(settings)
+            self.scan_token = uuid4().hex
+            self.scan_cancel = cancel = Event()
+            self.state = {'phase': 'preparing', 'fired': [], 'message': '', 'settings': settings,
+                          'transcript': '', 'partial': [], 'scores': {}, 'cue_status': {}, 'match_evidence': {},
+                          'reading_checkpoint': None, 'reading_page': None, 'start_page': None, 'microphone': None}
+            self.update_thread = Thread(target=self._start_scanned_book, args=(settings, cancel), daemon=True)
+            self.update_thread.start()
+
+    def _start_scanned_book(self, settings, cancel):
+        """Wait outside the session lock so End can cancel a cold start."""
+        passage = settings['passage']
+        deadline = monotonic() + 390
+        warming = opening = False
+        try:
+            while not cancel.is_set():
+                with self.lock:
+                    if self.scan_cancel is not cancel:
+                        return
+                    if monotonic() >= deadline:
+                        raise ValueError('Setup timed out. Check Preflight and scan again.')
+                    asr = self.recognition.snapshot(refresh=False)
+                    app = self.mapmap_application
+                    projection = app.snapshot(refresh=False) if app else {}
+                    if not asr['busy'] and not projection.get('busy'):
+                        if self.recognition.backend != 'nemotron' or asr['state'] != 'ready':
+                            if warming:
+                                raise ValueError(asr.get('detail') or 'Nemotron did not start.')
+                            self.recognition.request('start', backend='nemotron')
+                            warming = True
+                        elif self.mapmap_cues(passage) and check_mapmap_listener(self.cue.port)['state'] != 'ready':
+                            if opening or not app or not self.story_project:
+                                raise ValueError(projection.get('detail') or 'Open MapMap and scan again.')
+                            # The launcher must open the scanned story, not the previous one.
+                            self.prepare_story(passage)
+                            app.open()
+                            opening = True
+                        else:
+                            self.start(settings, scan=cancel)
+                            return
+                cancel.wait(.2)
+        except Exception as error:
+            with self.lock:
+                if self.scan_cancel is cancel:
+                    self.scan_cancel = None
+                    self.state.update(phase='error', message=f'Could not start the scanned book. {error}')
+
+    def _validate_settings(self, settings):
         if not isinstance(settings, dict):
             raise ValueError('Choose a passage and model.')
         passage, model, level = (settings.get(field) for field in ('passage', 'model', 'strength'))
@@ -563,6 +628,9 @@ class Sessions:
             raise ValueError('Choose a passage, model, and hint strength.')
         if passage not in self.passages or model not in MODELS or level not in HINT_LEVELS:
             raise ValueError('Choose a listed passage, model, and hint strength.')
+        nemotron_mode = settings.get('nemotron_mode', 'dual')
+        if model == 'nemotron' and nemotron_mode not in ('keen', 'dual', 'original'):
+            raise ValueError('Choose a listed Nemotron mode.')
         hints = settings.get('hints')
         save = settings.get('save')
         microphone = settings.get('microphone', 'default')
@@ -570,6 +638,10 @@ class Sessions:
             raise ValueError('Choose a listed microphone.')
         if type(hints) is not bool or type(save) is not bool:
             raise ValueError('Choose whether to enable hints and save the recording.')
+        return passage, model, level, nemotron_mode, hints, save, microphone
+
+    def start(self, settings, *, played=(), resume_keen=None, scan=None):
+        passage, model, level, nemotron_mode, hints, save, microphone = self._validate_settings(settings)
 
         manifest, passage_data = self.passages[passage]
         checkpoints = passage_data['checkpoints']
@@ -591,6 +663,8 @@ class Sessions:
             '--transcript_file', str(folder / 'transcript.srt'),
         ]
         command += microphone_arguments(model)
+        if model == 'nemotron':
+            command += ['--nemotron-mode', 'dual' if nemotron_mode == 'keen' else nemotron_mode]
         if start_page is not None:
             command += ['--start-page', str(start_page)]
         if microphone != 'default':
@@ -605,7 +679,7 @@ class Sessions:
         else:
             command += ['--no_book_context']
         with self.lock:
-            if self.process is not None:
+            if self.process is not None or self.scan_cancel is not scan:
                 raise ValueError('End the current session before starting another.')
             if self.mapmap_application and self.mapmap_application.snapshot(refresh=False)['state'] == 'starting':
                 raise ValueError('Wait for MapMap to finish opening before starting the experience.')
@@ -617,6 +691,8 @@ class Sessions:
             if self.story_project:
                 _, ready = self.prepare_story(passage, check_mapmap_listener(self.cue.port))
             projection_cues = self.mapmap_cues(passage)
+            if scan is not None and projection_cues and not ready:
+                raise ValueError('MapMap disconnected while loading the book. Check Preflight and scan again.')
             # A fresh client has a fresh sound player. Keep already played
             # effects silent even when the operator goes back several pages.
             muted = set(played)
@@ -629,10 +705,19 @@ class Sessions:
                 if self.story_project and ready:
                     self.cue.preload(self.next_projection_video(passage, projection_cues,
                                                                 start_index=index, played=played))
+            keen = None
+            if model == 'nemotron' and nemotron_mode == 'keen':
+                keen = resume_keen or KeenBridge(passage_data, self.lock, self.keen_sdk)
+                command += ['--keen-full-e', '--keen-deadline', str(keen.client_deadline())]
             self.process = subprocess.Popen(
                 command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, encoding='utf-8', errors='replace',
             )
+            self.scan_cancel = None
+            self.scan_token = uuid4().hex
+            self.keen = keen
+            if keen:
+                keen.attach(self.process.stdin)
             self.mic_sample = None
             self.state = {
                 'phase': 'starting', 'fired': list(played), 'message': '', 'transcript': '', 'microphone': None,
@@ -643,13 +728,28 @@ class Sessions:
                 'settings': {'passage': passage, 'model': model, 'strength': level,
                              'hints': hints, 'save': save, 'microphone': microphone},
             }
+            if model == 'nemotron':
+                self.state['settings']['nemotron_mode'] = nemotron_mode
             self.update_thread = Thread(target=self.monitor, args=(self.process, passage), daemon=True)
             self.update_thread.start()
 
     def end(self):
         with self.lock:
+            if self.scan_cancel is not None:
+                self.scan_cancel.set()
+                self.scan_cancel = None
+                self.state.update(phase='ended', message='')
+                return
             if self.process and self.state['phase'] != 'ending':
                 self.stop_capture('ending')
+
+    def restart_keen(self, body):
+        with self.lock:
+            if self.process is None or self.state['phase'] != 'listening' or not self.keen:
+                raise ValueError('Restart KeenASR is available during a KeenASR Full E reading.')
+            if not isinstance(body, dict) or not isinstance(body.get('id'), str):
+                raise ValueError('Choose the active KeenASR session.')
+            self.keen.restart(body['id'])
 
     def reset(self):
         with self.lock:
@@ -674,7 +774,10 @@ class Sessions:
     def stop_capture(self, phase):
         self.state['phase'] = phase
         self.level_changed.notify_all()
-        self.process.stdin.close()
+        if self.keen:
+            self.keen.detach(restart=phase in ('jumping', 'resetting'))
+        else:
+            self.process.stdin.close()
         if self.cue:
             self.cue.reset()
 
@@ -684,6 +787,14 @@ class Sessions:
         with process.stdout:
             for raw in process.stdout:
                 line = raw.rstrip()
+                if line.startswith((KEEN_PCM, KEEN_STATE)):
+                    with self.lock:
+                        if self.keen and self.state['phase'] in ('starting', 'listening'):
+                            if line.startswith(KEEN_PCM):
+                                self.keen.feed(line[len(KEEN_PCM):])
+                            else:
+                                self.keen.update(json.loads(line[len(KEEN_STATE):]))
+                    continue
                 if match := MIC_LEVEL.fullmatch(line):
                     level = int(match[1])
                     with self.level_changed:
@@ -705,19 +816,23 @@ class Sessions:
                         checkpoint = update['checkpoint']
                         terminal = (checkpoint in self.state['fired'] or
                                     self.state['cue_status'].get(checkpoint) in ('Skipped', 'Checkpoint withheld'))
-                        if (checkpoint is not None and update['score'] is not None
-                                and (not terminal or update.get('triggered'))):
-                            self.state['scores'][checkpoint] = update['score']
+                        if checkpoint is not None and (not terminal or update.get('triggered')):
+                            if update.get('score') is not None:
+                                self.state['scores'][checkpoint] = update['score']
                             if update.get('evidence'):
                                 self.state['match_evidence'][checkpoint] = update['evidence']
+                            if update.get('triggered'):
+                                self.state['cue_status'].pop(checkpoint, None)
                         for ident in update.get('skipped', ()):
                             if ident not in self.state['fired']:
                                 self.state['cue_status'][ident] = 'Skipped'
                         for ident in update.get('suppressed', ()):
                             if ident not in self.state['fired']:
                                 self.state['cue_status'][ident] = 'Checkpoint withheld'
-                        if update.get('pending') and update['pending'] not in self.state['fired']:
-                            self.state['cue_status'][update['pending']] = 'Checking ending'
+                        pending = update.get('pending')
+                        if (pending and pending not in self.state['fired']
+                                and not (pending == checkpoint and update.get('triggered'))):
+                            self.state['cue_status'].setdefault(pending, 'Checking ending')
                     continue
                 if line.startswith('[STARTUP]') or re.match(r'^(?:\w+Error:|run_client\.py: error:)', line):
                     failure = line[:300]
@@ -740,19 +855,32 @@ class Sessions:
                             except OSError as error:
                                 self.state['message'] = f'MapMap scene failed. {error}'
         code = process.wait()
-        process.stdin.close()
         with self.lock:
+            if not self.keen:
+                process.stdin.close()
             self.process = None
             if self.state['phase'] in ('resetting', 'jumping'):
                 try:
                     if self.state['phase'] == 'jumping':
                         self.start({**self.state['settings'], 'start_page': self.state['start_page']},
-                                   played=self.state['fired'])
+                                   played=self.state['fired'], resume_keen=self.keen)
                     else:
-                        self.start(self.state['settings'])
+                        self.start(self.state['settings'], resume_keen=self.keen)
                 except (OSError, ValueError) as error:
+                    if self.keen:
+                        self.keen.detach()
                     self.state.update(phase='error', message=f'Could not restart the experience. {error}')
                 return
+            if self.keen:
+                self.keen.detach()
+            # A final transcript can revise the text, but a closed session
+            # cannot supply any more evidence for a pending cue.
+            for ident, status in self.state['cue_status'].items():
+                if status == 'Checking ending':
+                    self.state['cue_status'][ident] = 'Checkpoint withheld'
+                    evidence = self.state['match_evidence'].setdefault(ident, {})
+                    if not evidence.get('reason'):
+                        evidence['reason'] = 'The session ended before the cue was confirmed.'
             if self.cue:
                 try:
                     self.cue.reset()
@@ -775,20 +903,71 @@ class PanelHandler(SimpleHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.end_headers()
+            self.wfile.write(payload)
+        except ConnectionError:
+            # End or handover can unmount the frame during its last request.
+            self.close_connection = True
 
     def local_host(self):
         port = self.server.server_port
         return self.headers.get('Host') in (f'127.0.0.1:{port}', f'localhost:{port}')
 
+    def end_headers(self):
+        # The WebAssembly decoder shares audio with its workers. This requires
+        # isolation on the top-level document as well as its child frame.
+        self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
+        self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
+        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
+        super().end_headers()
+
+    def keen_data(self, route):
+        ident = parse_qs(route.query).get('id', [None])[0]
+        audio = route.path == '/api/keen/audio'
+        with self.sessions.lock:
+            bridge = self.sessions.keen
+            if not bridge or not bridge.active or bridge.id != ident or bridge.connected:
+                bridge = None
+            elif audio:
+                bridge.connected = True
+            else:
+                book = {'text': bridge.text, 'generation': bridge.generation}
+        if bridge is None:
+            self.send_json({'error': 'Inactive or unavailable KeenASR session.'}, 409)
+        elif not audio:
+            self.send_json(book)
+        else:
+            try:
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                for packet in bridge.audio(ident):
+                    self.wfile.write(packet)
+            except ConnectionError:
+                pass
+            finally:
+                with self.sessions.lock:
+                    bridge.disconnect(ident)
+
     def send_head(self):
-        if not self.path.startswith('/cue-preview/'):
-            return super().send_head()
         if not self.local_host():
             self.send_error(403)
             return None
-        path = self.sessions.preview_files.get(self.path)
+        route = urlsplit(self.path).path
+        if route.startswith('/keen-sdk/'):
+            name = route.removeprefix('/keen-sdk/')
+            mime = SDK_FILES.get(name)
+            path = self.sessions.keen_sdk / name if mime else None
+        elif route.startswith('/cue-preview/'):
+            mime = 'video/mp4'
+            path = self.sessions.preview_files.get(self.path)
+        elif route in ('/keen/index.html', '/keen/reader.js'):
+            mime = 'text/html; charset=utf-8' if route.endswith('.html') else 'text/javascript'
+            path = DIST / route[1:]
+        else:
+            return super().send_head()
         try:
             stream = path.open('rb') if path else None
         except OSError:
@@ -797,9 +976,10 @@ class PanelHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return None
         self.send_response(200)
-        self.send_header('Content-Type', 'video/mp4')
+        self.send_header('Content-Type', mime)
+        if route.endswith('.tgz'):
+            self.send_header('Content-Encoding', 'gzip')
         self.send_header('Content-Length', str(fstat(stream.fileno()).st_size))
-        self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
         self.end_headers()
         return stream
 
@@ -817,6 +997,8 @@ class PanelHandler(SimpleHTTPRequestHandler):
                 self.send_json({'microphones': microphones})
         elif self.path == '/api/session':
             self.send_json(self.sessions.status())
+        elif urlsplit(self.path).path in ('/api/keen/book', '/api/keen/audio'):
+            self.keen_data(urlsplit(self.path))
         elif self.path == '/api/microphone-level':
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
@@ -832,7 +1014,8 @@ class PanelHandler(SimpleHTTPRequestHandler):
                 self.send_json(self.sessions.wall_layout())
             except (ValueError, OSError) as error:
                 self.send_json({'error': str(error)}, 400)
-        elif self.path == '/' or self.path.startswith(('/assets/', '/cue-preview/')):
+        elif (self.path == '/' or self.path.startswith(('/assets/', '/cue-preview/', '/keen-sdk/'))
+              or urlsplit(self.path).path in ('/keen/index.html', '/keen/reader.js')):
             super().do_GET()
         else:
             self.send_error(404)
@@ -847,11 +1030,24 @@ class PanelHandler(SimpleHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if not 1 <= length <= 4096:
+            if not 1 <= length <= (65536 if self.path == '/api/keen/event' else 4096):
                 raise ValueError('Invalid request length.')
             body = json.loads(self.rfile.read(length))
+            if self.path == '/api/keen/event':
+                with self.sessions.lock:
+                    bridge = self.sessions.keen
+                    active = (bridge and bridge.active and isinstance(body, dict) and body.get('id') == bridge.id)
+                    if active:
+                        bridge.receive(body)
+                if active:
+                    self.send_json({'ok': True})
+                else:
+                    self.send_json({'error': 'Inactive KeenASR session.'}, 409)
+                return
             result = None
-            if self.path == '/api/session/start':
+            if self.path == '/api/session/scan':
+                self.sessions.scan_book(body)
+            elif self.path == '/api/session/start':
                 self.sessions.start(body)
             elif self.path == '/api/session/end':
                 self.sessions.end()
@@ -859,12 +1055,17 @@ class PanelHandler(SimpleHTTPRequestHandler):
                 self.sessions.reset()
             elif self.path == '/api/session/jump':
                 self.sessions.jump(body)
+            elif self.path == '/api/keen/restart':
+                self.sessions.restart_keen(body)
             elif self.path in ('/api/recognition/start', '/api/recognition/restart'):
                 result = self.sessions.recognition_action(self.path.rsplit('/', 1)[1], body.get('model'))
             elif self.path == '/api/mapmap/open':
                 result = self.sessions.open_mapmap()
             elif self.path == '/api/preflight':
-                result = self.sessions.preflight(body.get('model', DEFAULT_RECOGNITION_MODEL))
+                if not isinstance(body, dict):
+                    raise ValueError('Choose the setup to check.')
+                result = self.sessions.preflight(body.get('model', DEFAULT_RECOGNITION_MODEL),
+                                                 settings=body if 'passage' in body else None)
             elif self.path == '/api/mapmap/assignment':
                 self.sessions.assign_cue(body)
                 result = self.sessions.catalog()

@@ -56,8 +56,9 @@ same WSL environment at the project root, then select Parakeet NeMo in the panel
    Use **Preflight → Output layout → Fit output** and the wall editor to align
    the three walls. **Save and apply to all scenes** saves the local layout.
 4. For live reading, click **Start recognition server** and wait for **Ready**.
-   Select *Mila and the Sky Garden* and your microphone. Nemotron 160 ms is
-   selected by default. Click
+   Select *Mila and the Sky Garden* and your microphone. Leave **Recognition mode**
+   on **KeenASR Full E** with **Reading hints** on at **Medium**. Check the
+   [local SDK and Pasketti installation](../operator-panel/README.md#recognition-mode) for this mode. Missing components are shown in the panel. Click
    **Start experience** and wait for **Listening**. Read “Mila found a tiny
    silver seed beside the old gate.” Confirm the Silver Seed video and its
    soundtrack play once. **End experience** returns projection to the grid.
@@ -68,9 +69,9 @@ move it back. To return to a skipped cue, select its page and click
 **Jump to page**. Wait for **Listening** before reading the cue again.
 The mic reconnects, the transcript starts fresh and
 previously played cues stay silent. **Reset experience** clears progress and
-starts from the beginning. If the page selector is missing after an update,
-rebuild with `npm.cmd --prefix operator-panel run build`, restart the panel
-and refresh the browser with **Ctrl+F5**.
+starts from the beginning. To use **Nemotron · Original 1.3**, end the experience and
+change [Recognition mode](../operator-panel/README.md#recognition-mode) before starting again.
+If either selector is missing after an update, follow the [rebuild and restart checklist](READING_POD_TODO.md#update-the-checkout).
 
 The panel initializes a writable `output/reading-pod/Reading Pod.mmp` from the
 tracked template. Scene and calibration paths are relative to the checkout.

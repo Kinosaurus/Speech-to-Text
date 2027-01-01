@@ -293,6 +293,9 @@ def wait_for_server(client, timeout=180, stopping=None):
             return
         for connection in client.clients:
             if connection.server_error or connection.waiting:
+                detail = getattr(connection, 'error_message', None)
+                if isinstance(detail, (str, Exception)) and detail:
+                    raise ConnectionError(f'Recognition server error. {str(detail)[:400]}')
                 raise ConnectionError('Recognition server rejected the session. Check the server logs.')
         if time.monotonic() >= deadline:
             raise TimeoutError(f'Recognition server was not ready after {timeout:g}s. Check its address and logs.')

@@ -8,8 +8,9 @@ selected story, and plays sound effects and projected scenes at authored checkpo
 1. Double-click **Start Reading Pod Panel.cmd** in this folder. Keep its
    terminal open. It opens the [operator panel](http://127.0.0.1:8765) using
    the MapMap handoff installed on this PC.
-2. Select **Mila and the Sky Garden**, **Nemotron · 160 ms**, and your
-   **Microphone**. Under **Preflight**, click **Start recognition server** and
+2. Select **Mila and the Sky Garden** and your
+   **Microphone**. Leave **Recognition mode** on **KeenASR Full E** and
+   **Reading hints** on at **Medium**. Under **Preflight**, click **Start recognition server** and
    wait for **Ready**. Click **Open MapMap** and wait for **Running · OSC connected**.
 3. For projection, set Windows displays to **Extend**, choose the projector in
    MapMap under **View → Output screen**, and press **Ctrl+F**. Use **Reset to
@@ -21,6 +22,15 @@ selected story, and plays sound effects and projected scenes at authored checkpo
 5. Click **End experience** to stop listening and return the projection to the
    grid. When finished, close MapMap and press **Ctrl+C** in the panel terminal.
    Recognition started from the panel can stay running for the next session.
+
+Keep the panel tab open. KeenASR restarts every 14 minutes while Nemotron and
+Pasketti continue following the reading. Page jumps and resets keep the current
+countdown. Use **Restart KeenASR** beside the countdown to restart early. If KeenASR
+fails, the backup stays active while you retry.
+Choose **End experience** and **Start experience** for a new reader.
+For single-decoder recognition, end the experience, select **Nemotron · Original 1.3**
+under [Recognition mode](operator-panel/README.md#recognition-mode) and start again.
+When upgrading an older installation, [rebuild the panel and restart recognition](docs/READING_POD_TODO.md#update-the-checkout).
 
 ## Set up a fresh Windows checkout
 

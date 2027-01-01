@@ -1,16 +1,19 @@
 from pathlib import Path
+import atexit
 import json
+import math
 import sys
 import argparse
 from datetime import datetime
 from threading import Event, Thread
 
 from books_to_life.matching.checkpoint_matcher import CheckpointMatcher, MATCHING_ENGINE
-from books_to_life.matching.alignment_matcher import AlignmentMatcher
+from books_to_life.matching.alignment_matcher import AlignmentMatcher, AlignmentUpdate
 from books_to_life.matching.evidence_matcher import EvidenceAlignmentMatcher
 from books_to_life.matching.split_matcher import SplitEvidenceMatcher
 from books_to_life.matching.boundary_matcher import BoundaryEvidenceMatcher
 from books_to_life.matching.timely_matcher import TimelyEvidenceMatcher
+from books_to_life.matching.dual_reading import DualReading
 from books_to_life.matching.transcript_display import TranscriptEvidence
 from books_to_life.runtime.audio_runtime import configure_microphone, input_devices, save_microphone_audio, wait_for_server
 from books_to_life.runtime.audio_runtime import microphone_label
@@ -41,9 +44,13 @@ def read_optional_text(parser, inline_value, file_value, label):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--stop-on-stdin-close', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--keen-full-e', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--keen-deadline', type=float, help=argparse.SUPPRESS)
     parser.add_argument('--start-page', type=int,
                         help='Start split tracking and reading hints on this book page.')
     parser.add_argument('--live-transcript', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--nemotron-mode', choices=('dual', 'original'),
+                        help='Use paired confirmation or original 1.3 on the 160 ms Nemotron server.')
     parser.add_argument('--list_input_devices', action='store_true',
                         help='List microphone names and indexes without connecting to the server.')
     parser.add_argument('--input_device', default=None,
@@ -169,6 +176,13 @@ if __name__ == '__main__':
     parser.add_argument('--sound_output_device', type=int, default=None, help='PortAudio output device index; defaults to OS speakers.')
 
     args = parser.parse_args()
+    if args.keen_full_e and (args.nemotron_mode != 'dual' or args.files or not args.stop_on_stdin_close
+                             or args.keen_deadline is None or not math.isfinite(args.keen_deadline)):
+        parser.error('Keen Full E requires a live panel, a handover deadline and dual Nemotron.')
+    if args.nemotron_mode and args.model != 'nemotron':
+        parser.error('--nemotron-mode requires --model nemotron.')
+    if args.nemotron_mode == 'dual' and (not args.checkpoints or args.matching_mode != 'split'):
+        parser.error('Dual recognition requires --checkpoints and --matching_mode split.')
     if not 0 <= args.sound_volume <= 1:
         parser.error('--sound_volume must be between 0 and 1.')
 
@@ -239,6 +253,8 @@ if __name__ == '__main__':
     )
 
     transcription_callback = None
+    keen = None
+    native_options = {'nemotron_mode': args.nemotron_mode} if args.nemotron_mode else {}
     sound_player = None
     book_context = None
     stopping = Event() if args.stop_on_stdin_close else None
@@ -282,7 +298,42 @@ if __name__ == '__main__':
         if isinstance(checkpoint_matcher, AlignmentMatcher):
             checkpoint_matcher.explain_matches = args.live_transcript
 
-        def handle_transcription(text, segments):
+        dual_reading = None
+        if args.nemotron_mode == 'dual':
+            dual_reading = DualReading(checkpoint_matcher, book_context, hotwords=hotwords)
+            native_options['short_hotwords'] = dual_reading.short_hotwords
+            if dual_reading.short_opening:
+                native_options['short_opening'] = True
+        tracker = dual_reading or checkpoint_matcher
+
+        def play_effect(update):
+            if stopping is not None and stopping.is_set():
+                return
+            effect = json.dumps(update.effect, ensure_ascii=False)
+            sys.stdout.write(f"[TRIGGER] {update.checkpoint_id}: {effect}\n")
+            if sound_player and update.checkpoint_id not in args.mute_checkpoint_sound:
+                sound_player.handle_update(update)
+
+        if args.keen_full_e:
+            from books_to_life.runtime.keen_reading import KeenReading, read_browser_events
+            keen = KeenReading(checkpoint_matcher, args.keen_deadline,
+                               lambda line: sys.stdout.write(line + '\n'), play_effect, stopping)
+            atexit.register(keen.close)
+
+            def read_panel():
+                try:
+                    read_browser_events(sys.stdin.fileno(), keen.browser)
+                finally:
+                    stopping.set()
+
+            Thread(target=read_panel, daemon=True).start()
+            keen.wait_ready()
+            if stopping.is_set():
+                if sound_player:
+                    sound_player.close()
+                sys.exit(0)
+
+        def handle_transcription(text, segments, *, short_segments=None, nemo_changed=None):
             if args.live_transcript:
                 if args.model in NEMO_MODELS and segments and len(segments) == 1:
                     live_text = segments[0]['text']
@@ -299,22 +350,39 @@ if __name__ == '__main__':
                     live_text = ' '.join(parts) if parts else text
             else:
                 print(f"[TRANSCRIPT] {text}")
-            if args.matching_mode in ('alignment', 'evidence', 'split'):
+            closing = (stopping is not None and stopping.is_set()) or (
+                args.nemotron_mode and segments[-1].get('completed'))
+            if closing:
+                update = AlignmentUpdate(None, 0, 0, 0, False, False)
+            elif dual_reading:
+                update = dual_reading.process(segments, short_segments, nemo_changed)
+                if not any(nemo_changed) and not update.triggered:
+                    return
+            elif args.matching_mode in ('alignment', 'evidence', 'split'):
                 update = checkpoint_matcher.process(text, segments=segments)
             else:
                 update = checkpoint_matcher.process(text)
-            if transcript_evidence is not None:
+            if keen is None and transcript_evidence is not None:
                 panel_update = transcript_evidence.update(live_text, getattr(checkpoint_matcher, '_buffer', ()), update)
-                checkpoint = checkpoint_matcher.current_checkpoint
+                checkpoint = tracker.current_checkpoint
                 panel_update['reading_checkpoint'] = str(checkpoint['id']) if checkpoint is not None else None
                 if args.matching_mode == 'split':
-                    panel_update['reading_page'] = checkpoint_matcher.tracked_page
+                    panel_update['reading_page'] = tracker.tracked_page
                 print('[PANEL_TRANSCRIPT] ' + json.dumps(panel_update), flush=True)
             # End can still show the final transcript. A closing stream must
             # never start a sound or send fresh hints during a page change.
-            if stopping is not None and stopping.is_set():
+            if closing or (stopping is not None and stopping.is_set()):
                 return
-            if book_context:
+            if dual_reading:
+                change = dual_reading.refresh()
+                if change is not None:
+                    hints, short_hotwords = change
+                    client.client.queue_book_context(hints, short_hotwords=short_hotwords)
+                if keen is not None:
+                    keen.nemotron(segments[0], short_segments[0], update,
+                                  dual_reading.current_index, dual_reading.tracked_page)
+                    return
+            elif book_context:
                 hints = book_context.refresh()
                 if hints is not None:
                     print(f"[BOOK_CONTEXT] Updated hotwords: {hints.hotwords or '(none)'}")
@@ -339,10 +407,7 @@ if __name__ == '__main__':
             if getattr(update, 'effect_suppressed', False):
                 print(f"[SUPPRESSED] {update.checkpoint_id}: {update.effect_suppression_reason}")
             if update.triggered:
-                effect = json.dumps(update.effect, ensure_ascii=False)
-                print(f"[TRIGGER] {update.checkpoint_id}: {effect}")
-                if sound_player and update.checkpoint_id not in args.mute_checkpoint_sound:
-                    sound_player.handle_update(update)
+                play_effect(update)
             if update.completed:
                 print("[CHECKPOINTS] All story checkpoints completed.")
 
@@ -383,6 +448,7 @@ if __name__ == '__main__':
         target_language=args.target_language,              # Target language for translation, e.g., "fr
         enable_timestamps=args.enable_timestamps,
         display_segments=args.n_display_segments,
+        **native_options,
     )
 
     if args.files is None:
@@ -398,7 +464,8 @@ if __name__ == '__main__':
                 if not native_model and capturing.is_set():
                     _thread.interrupt_main()
 
-            Thread(target=stop_when_parent_closes, daemon=True).start()
+            if keen is None:
+                Thread(target=stop_when_parent_closes, daemon=True).start()
         try:
             microphone = configure_microphone(client, args.input_device, args.audio_chunk)
             label = microphone['label'] if args.stop_on_stdin_close else microphone_label(client.p, microphone)
@@ -431,7 +498,7 @@ if __name__ == '__main__':
                         raise KeyboardInterrupt
                     print('[SESSION] Listening', flush=True)
                 if args.stop_on_stdin_close and native_model:
-                    client.record_panel(stopping)
+                    client.record_panel(stopping, on_pcm=keen.feed if keen else None)
                 else:
                     client()
         except KeyboardInterrupt:

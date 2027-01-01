@@ -1,4 +1,4 @@
-"""GPU-only Parakeet Unified server with live phrase hints (Linux/WSL)."""
+"""GPU-only Nemotron and Parakeet server with live phrase hints (Linux/WSL)."""
 import argparse
 import json
 import math
@@ -11,8 +11,9 @@ from websockets.sync.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from books_to_life.context.book_context import CONTEXT_PROTOCOL_VERSION, parse_context_message
+from books_to_life.matching.opening_activity import OpeningActivity, OpeningClock
 from books_to_life.runtime.nemo_parakeet import NemoParakeetSession, hint_phrases, load_model
-from books_to_life.runtime.nemo_defaults import CHUNK_MS, RIGHT_MS, NEMO_MODELS
+from books_to_life.runtime.nemo_defaults import CHUNK_MS, RIGHT_MS, MIC_PACKET_SAMPLES, NEMO_MODELS
 
 
 def warm_model(model,chunk_ms,right_ms,boost):
@@ -24,6 +25,23 @@ def warm_model(model,chunk_ms,right_ms,boost):
         session.finish()
     finally:
         session.close()
+
+
+def _session_hints(data, mode, *, initial=False):
+    """Validate both phrase sets before modifying either decoder."""
+    full = data.get('hotwords')
+    hint_phrases(full)
+    if mode != 'dual':
+        if mode == 'original' and 'short_hotwords' in data:
+            raise ValueError('Short hints require dual Nemotron.')
+        return {}
+    if initial and 'hotwords' not in data and 'short_hotwords' not in data:
+        return {'short_phrases': None}
+    if 'hotwords' not in data or 'short_hotwords' not in data:
+        raise ValueError('A dual update needs both hotwords and short_hotwords.')
+    short = data.get('short_hotwords')
+    hint_phrases(short)
+    return {'short_phrases': short}
 
 
 def handle_connection(socket, factory, lock, max_seconds=3600, backend='parakeet-nemo'):
@@ -39,32 +57,73 @@ def handle_connection(socket, factory, lock, max_seconds=3600, backend='parakeet
             raise ValueError(f'Use --model {backend} with this server.')
         if options.get('language') not in (None, 'en') or options.get('task') == 'translate' or options.get('enable_translation'):
             raise ValueError('English transcription only.')
-        hint_phrases(options.get('hotwords'))
+        mode = options.get('nemotron_mode')
+        if 'nemotron_mode' in options and (backend != 'nemotron' or mode not in ('dual', 'original')):
+            raise ValueError('Choose dual or original mode with the Nemotron model.')
+        dual = mode == 'dual'
+        short_opening = options.get('short_opening', False)
+        if type(short_opening) is not bool or (short_opening and not dual):
+            raise ValueError('Short opening checks require dual Nemotron and a boolean flag.')
+        activity = OpeningActivity() if short_opening else None
+        extra = _session_hints(options, mode, initial=True)
         acquired = lock.acquire(blocking=False)
         if not acquired:
             raise ValueError('Another reading session is active.')
-        session = factory()
-        session.set_hints(options.get('hotwords'))
-        configuration=getattr(session,'configuration',{})
-        send(message='SERVER_READY', backend=backend,
-             **(configuration if isinstance(configuration,dict) else {}))
+        session = factory(nemotron_mode=mode) if mode else factory()
+        session.set_hints(options.get('hotwords'), **extra)
+        configuration = getattr(session, 'configuration', {})
+        ready = dict(configuration) if isinstance(configuration, dict) else {}
+        if short_opening:
+            ready['short_opening'] = True
+        send(message='SERVER_READY', backend=backend, **ready)
         send(type='book_context_capabilities', version=CONTEXT_PROTOCOL_VERSION, hint_mode='phrases')
         revision = 0
         samples = 0
-        def transcript(text, final=False):
-            send(segments=[{'start': 0, 'end': samples / 16000, 'text': text, 'completed': final}])
+        previous = ('', '')
+        clock = OpeningClock() if short_opening else None
+
+        def transcript(snapshot, final=False):
+            nonlocal previous, activity
+
+            def segments(text):
+                return [{'start': 0, 'end': samples / 16000, 'text': text, 'completed': final}]
+
+            if dual:
+                full, short = snapshot
+                changed = [full != previous[0], short != previous[1]]
+                if not final and not any(changed) and (clock is None or samples != clock.next_sample):
+                    return
+                primary = segments(full)
+                if activity is not None and not final:
+                    clock.observe(snapshot, samples)
+                    if clock.active:
+                        primary[0]['opening_activity'] = activity.snapshot()
+                    else:
+                        activity = None
+                send(segments=primary, short_segments=segments(short), nemo_changed=changed)
+                previous = snapshot
+            else:
+                send(segments=segments(snapshot))
+
         for packet in socket:
             if isinstance(packet, str):
                 try:
                     new_revision, hints = parse_context_message(packet)
                     if new_revision <= revision:
                         raise ValueError('Hint revisions must increase within this session.')
-                    session.set_hints(hints.hotwords)
-                    revision = new_revision
-                    send(type='book_context_ack', revision=revision)
-                    print(f'[BOOK_CONTEXT] Applied revision {revision}: {hint_phrases(hints.hotwords)}', flush=True)
+                    extra = _session_hints(json.loads(packet), mode)
+                    if not dual:
+                        session.set_hints(hints.hotwords)
                 except (ValueError, TypeError) as error:
                     send(status='WARNING', message=str(error))
+                    continue
+                # A backend failure while swapping the graphs must end the
+                # session rather than letting the decoders run out of sync.
+                if dual:
+                    session.set_hints(hints.hotwords, **extra)
+                revision = new_revision
+                send(type='book_context_ack', revision=revision)
+                print(f'[BOOK_CONTEXT] Applied revision {revision}', flush=True)
                 continue
             if packet == b'END_OF_AUDIO':
                 transcript(session.finish(), final=True)
@@ -75,11 +134,28 @@ def handle_connection(socket, factory, lock, max_seconds=3600, backend='parakeet
             audio = np.frombuffer(packet, dtype='<f4').copy()
             if not np.isfinite(audio).all():
                 raise ValueError('Audio must contain finite samples.')
-            samples += len(audio)
-            if samples > max_seconds * 16000:
+            if samples + len(audio) > max_seconds * 16000:
                 raise ValueError('Session duration limit exceeded.')
-            for text in session.feed(audio):
-                transcript(text)
+            # A file client can send more than one mic packet in a frame.
+            # Keep the audio clock aligned with the actual decoder update.
+            size = MIC_PACKET_SAMPLES if mode else max(1, len(audio))
+            start = 0
+            while start < len(audio):
+                # Split irregular WebSocket frames at each audio-clock check.
+                # Activity must never include samples after that check.
+                count = size
+                if clock is not None and clock.next_sample is not None:
+                    count = min(count, clock.next_sample - samples)
+                block = audio[start:start + count]
+                start += len(block)
+                samples += len(block)
+                if activity is not None:
+                    activity.feed(block)
+                for snapshot in session.feed(block):
+                    transcript(snapshot)
+                # A revision on this block already handled its check.
+                if clock is not None and samples == clock.next_sample:
+                    transcript(previous)
     except ConnectionClosed:
         pass
     except Exception as error:
@@ -123,8 +199,11 @@ def main():
     if args.backend == 'nemotron':
         from books_to_life.runtime.nemotron import load_model as load_nemotron, NemotronSession
         model = load_nemotron(args.model_path, chunk_ms=args.chunk_ms)
-        factory = lambda: NemotronSession(model, chunk_ms=args.chunk_ms, boost=args.boost)
-        print(f'[ASR] Nemotron CUDA, bfloat16; {args.chunk_ms} ms chunks; phrase boosting={args.boost}', flush=True)
+        def factory(*, nemotron_mode=None):
+            return NemotronSession(model, chunk_ms=args.chunk_ms, boost=args.boost, nemotron_mode=nemotron_mode)
+
+        print(f'[ASR] Nemotron CUDA, bfloat16; {args.chunk_ms} ms chunks; legacy client boost={args.boost}',
+              flush=True)
     else:
         model = load_model(args.model_path, args.chunk_ms, args.right_ms)
         factory = lambda: NemoParakeetSession(model, args.chunk_ms, args.right_ms, args.boost)

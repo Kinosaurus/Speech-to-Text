@@ -1,0 +1,72 @@
+.book-qr-open, .book-qr-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #f7f8f2;
+  border-color: var(--line);
+  color: var(--green);
+  padding: 7px 10px;
+  font-size: .8rem;
+}
+.book-qr-open:not(:disabled):hover, .book-qr-dialog button:hover { background: #edf4ec; }
+.book-qr-dialog {
+  width: min(490px, calc(100vw - 28px));
+  max-height: 90dvh;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: #20312a;
+  box-shadow: 0 18px 60px #18282433;
+}
+.book-qr-dialog::backdrop { background: #18282480; }
+.book-qr-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.book-qr-dialog header button { padding: 7px; }
+.book-qr-dialog > p { margin-block: 10px 18px; color: var(--muted); font-size: .9rem; line-height: 1.5; }
+.book-qr-dialog button.book-qr-print {
+  background: var(--green); color: #fff; padding: 11px 16px; font-size: .9rem; margin-top: 16px;
+}
+.book-qr-dialog button.book-qr-print:hover { background: #184e36; }
+.book-qr-preview { display: grid; gap: 10px; max-height: 41dvh; overflow: auto; }
+.book-qr-label {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  align-items: center;
+  padding: 8px;
+  background: white;
+  color: black;
+  border: 1px dashed #abb9ad;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.book-qr-label svg { width: 100%; height: auto; }
+.book-qr-label h3 { font-size: 1.08rem; line-height: 1.25; margin-bottom: 5px; }
+.book-qr-label p:not(.eyebrow) { font-size: .82rem; }
+.book-qr-label code { display: block; font-size: .72rem; margin-top: 9px; }
+.book-qr-sheet { display: none; }
+
+@media screen and (max-width: 415px) {
+  .book-qr-label { grid-template-columns: 1fr; justify-items: center; text-align: center; padding-bottom: 16px; }
+  .book-qr-label svg { width: 128px; }
+}
+@media print {
+  body:has(.book-qr-sheet), html:has(.book-qr-sheet) { background: white; }
+  body:has(.book-qr-sheet) > :not(.book-qr-sheet), .book-qr-dialog::backdrop { display: none; }
+  .book-qr-sheet { display: block; }
+  .book-qr-label {
+    display: inline-grid;
+    grid-template-columns: 30mm minmax(0, 1fr);
+    width: 85mm;
+    min-height: 37mm;
+    padding: 2mm;
+    margin: 0 3mm 3mm 0;
+    vertical-align: top;
+    break-inside: avoid;
+    border: .2mm dashed #999;
+    border-radius: 0;
+  }
+  .book-qr-label .eyebrow { color: black; font-size: 7pt; }
+  .book-qr-label h3 { font-size: 11pt; }
+  .book-qr-label p:not(.eyebrow) { font-size: 8pt; }
+  .book-qr-label code { font-size: 7pt; margin-top: 2mm; }
+}

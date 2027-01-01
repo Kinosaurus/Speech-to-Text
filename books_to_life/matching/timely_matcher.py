@@ -152,6 +152,27 @@ class TimelyEvidenceMatcher(BoundaryEvidenceMatcher):
         # Reading progress can advance before an unfinished checkpoint's permission resolves.
         return self.current_index - 1 if self._pending_effect is not None else self.current_index
 
+    def short_opening_words(self):
+        """Only the first words at the selected start can use paired opening evidence."""
+        cp = self.current_checkpoint
+        if (cp is None or self._fresh_updates or self.minimum_words > 5
+                or cp.get('stability', self.default_stability) > 2):
+            return None
+        start, end = self.checkpoint_ranges[self.current_index]
+        if (start == self.tracked_word_position and end - start in (4, 5)
+                and end - start <= self.transcript_words and self._unique_cues[self.current_index]):
+            return self.words[start:end]
+        return None
+
+    def confirm_short_opening(self):
+        """Commit an exact prefix + ending verified by the paired reader."""
+        start, end = self.checkpoint_ranges[self.current_index]
+        if self._buffer != self.words[start:end] or end - start not in (4, 5):
+            raise ValueError('A short opening requires the complete expected line.')
+        # The landing code checks the authored anchor and resets provisional
+        # alignment evidence. This is the next cue, so no pages are skipped.
+        return self._commit_page_jump(start, end, self._word_updates[-1], raw_landmark=True)
+
     def _start_retry(self, update, segments, time):
         prefixes = {float(segment['start']): normalize_text(segment['text']).split()
                     for segment in segments if float(segment['end']) == time}

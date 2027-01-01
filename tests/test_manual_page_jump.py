@@ -167,8 +167,35 @@ class ManualPageSessionTests(unittest.TestCase):
         self.assertEqual(state['cue_status'], {'first': 'Skipped', 'short': 'Skipped'})
         self.assertEqual(state['fired'], [])
         self.assertEqual(self.command[self.command.index('--start-page') + 1], '19')
+        self.assertEqual(self.command[self.command.index('--nemotron-mode') + 1], 'dual')
+        self.assertEqual(state['settings']['nemotron_mode'], 'dual')
         self.cue.preload.assert_called_once_with(self.cues['target'])
         self.cue.play.assert_not_called()
+
+    def test_original_mode_and_disabled_hints_survive_jump_and_reset(self):
+        settings = {**self.settings, 'nemotron_mode': 'original', 'hints': False}
+        self.sessions.start(settings)
+        self.jump(17)
+        self.finish()
+        self.sessions.reset()
+        self.finish()
+        self.assertEqual(self.sessions.status()['settings'], settings)
+        self.assertEqual(self.popen.call_count, 3)
+        for call in self.popen.call_args_list:
+            args = call.args[0]
+            self.assertEqual(args[args.index('--nemotron-mode') + 1], 'original')
+            self.assertIn('--no_book_context', args)
+
+    def test_unknown_nemotron_mode_cannot_silently_fall_back(self):
+        for mode in ('single', None, []):
+            with self.assertRaisesRegex(ValueError, 'Nemotron mode'):
+                self.sessions.start({**self.settings, 'nemotron_mode': mode})
+        self.popen.assert_not_called()
+
+    def test_other_models_ignore_nemotron_mode(self):
+        self.sessions.start({**self.settings, 'model': 'base.en', 'nemotron_mode': 'original'})
+        self.assertNotIn('--nemotron-mode', self.command)
+        self.assertNotIn('nemotron_mode', self.sessions.status()['settings'])
 
     @patch.object(panel, 'datetime')
     def test_jump_discards_old_packets_and_preserves_settings(self, clock):
@@ -189,7 +216,8 @@ class ManualPageSessionTests(unittest.TestCase):
         self.assertEqual(state['cue_status'], {'short': 'Skipped'})
         self.assertEqual(state['transcript'], '')
         self.assertEqual(state['scores'], {})
-        self.assertEqual(state['settings'], self.settings)
+        self.assertEqual(state['settings'], {**self.settings, 'nemotron_mode': 'dual'})
+        self.assertEqual(self.command[self.command.index('--nemotron-mode') + 1], 'dual')
         self.assertEqual(self.command[self.command.index('--input_device') + 1], '3')
         for flag in ('--transcript_file', '--output_file'):
             self.assertNotEqual(self.command[self.command.index(flag) + 1], previous[previous.index(flag) + 1])

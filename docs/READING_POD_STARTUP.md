@@ -37,7 +37,7 @@ $storyRuntime = Join-Path (Get-Location) 'output\operator-mapmap\live'
 .\.venv\Scripts\python.exe -m books_to_life.cli.operator_panel --mapmap-bridge $bridge --mapmap-project $master --mapmap-story-dir $storyRuntime --osc-port 12346
 ```
 
-Open **[http://127.0.0.1:8765](http://127.0.0.1:8765)** on this PC. Leave the server tab open. If the panel is already serving at that address, reuse it.
+Open **[http://127.0.0.1:8765](http://127.0.0.1:8765)** on this PC. Leave the server tab open. If you just updated the checkout, [rebuild the panel and restart recognition](READING_POD_TODO.md#update-the-checkout) before reusing a running session.
 
 ### 2. Start Reading Pod MapMap
 
@@ -82,7 +82,7 @@ Nemotron uses 160 ms chunks and the panel sends 80 ms microphone packets. Startu
 
 ## Read a story
 
-1. Select **Mila and the Sky Garden** and your actual **Microphone**. The panel defaults to **Nemotron · 160 ms**.
+1. Select **Mila and the Sky Garden** and your actual **Microphone**. Leave **Recognition mode** on **KeenASR Full E**. The panel automatically selects the Nemotron server. Keep the tab open. See [Recognition mode](../operator-panel/README.md#recognition-mode) for the separate KeenASR and Pasketti assets. KeenASR restarts every 14 minutes. Nemotron and Pasketti cover each restart until KeenASR is ready again. A jump or reset preserves the clock. End the experience and start a new one for the next reader. For the single-decoder fallback, end the experience, select **Nemotron · Original 1.3** and start again.
 2. Keep **Reading hints** on at **Medium**. The recognizer receives upcoming checkpoint phrases while the tracker follows the full story. Leave **Save recording** off for the first test.
 3. Click **Start experience** and wait for **Listening**. Check **Input in use** identifies the intended microphone.
 4. Read “Mila found a tiny silver seed beside the old gate.”

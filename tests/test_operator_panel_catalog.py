@@ -12,6 +12,82 @@ from books_to_life.matching.timely_matcher import TimelyEvidenceMatcher
 
 
 class OperatorPanelCatalogTests(unittest.TestCase):
+    def probe_nemo(self, backend, **fields):
+        connection = Mock()
+        connection.recv.return_value = json.dumps({
+            'uid': 'probe', 'message': 'SERVER_READY', 'backend': backend, **fields,
+        })
+        with patch.object(operator_panel.websocket, 'create_connection', return_value=connection), \
+                patch.object(operator_panel, 'uuid4', return_value='probe'):
+            result = operator_panel.check_nemo(9097, backend)
+        connection.close.assert_called_once()
+        return result, json.loads(connection.send.call_args.args[0])
+
+    def test_preflight_verifies_nemotron_modes_without_changing_parakeet(self):
+        status, options = self.probe_nemo('nemotron', nemotron_mode='original', boost=1.3, chunk_ms=160)
+        self.assertEqual(status['state'], 'ready')
+        self.assertEqual(options['nemotron_mode'], 'original')
+        status, options = self.probe_nemo('parakeet-nemo')
+        self.assertEqual(status['state'], 'ready')
+        self.assertNotIn('nemotron_mode', options)
+
+    def test_old_or_misconfigured_nemotron_server_requires_restart(self):
+        for fields in ({}, {'nemotron_mode': 'original', 'boost': 1.0, 'chunk_ms': 160},
+                       {'nemotron_mode': 'dual', 'boost': 1.3, 'chunk_ms': 160},
+                       {'nemotron_mode': 'original', 'boost': 1.3, 'chunk_ms': 560}):
+            with self.subTest(fields=fields):
+                status, _ = self.probe_nemo('nemotron', **fields)
+                self.assertEqual(status['state'], 'error')
+                self.assertIn('Restart', status['detail'])
+
+    def test_dual_pending_clears_on_confirmation_or_withheld_even_without_score(self):
+        sessions = operator_panel.Sessions({}, {})
+
+        def event(checkpoint, **updates):
+            payload = dict(text='reading', partial=[], checkpoint=checkpoint, score=None, **updates)
+            return operator_panel.TRANSCRIPT_PREFIX + json.dumps(payload) + '\n'
+
+        process = Mock(stdout=StringIO(
+            event('first', pending='first') +
+            event('first', suppressed=['first'], pending='first', evidence={'reason': 'Ending not confirmed'}) +
+            event('next', pending='next') +
+            event('next', triggered=True, evidence={'confirmation_source': 'phonetic'})
+        ))
+        process.wait.return_value = 0
+        sessions.monitor(process, 'sample')
+        self.assertEqual(sessions.state['cue_status'], {'first': 'Checkpoint withheld'})
+        self.assertEqual(sessions.state['match_evidence']['first']['reason'], 'Ending not confirmed')
+        self.assertEqual(sessions.state['match_evidence']['next']['confirmation_source'], 'phonetic')
+        self.assertEqual(sessions.state['fired'], [])  # Only [TRIGGER] plays a scene.
+
+    def test_end_closes_pending_cue_without_losing_earlier_reasons_or_playing(self):
+        sessions = operator_panel.Sessions({}, {})
+        sessions.state.update(phase='listening', settings={'model': 'nemotron', 'nemotron_mode': 'dual'},
+                              cue_status={'earlier': 'Checkpoint withheld', 'other': 'Skipped'},
+                              match_evidence={'earlier': {'reason': 'Incomplete phrase'}})
+        pending = dict(text='reading', partial=[], checkpoint='last', score=100,
+                       pending='last', evidence={'confirmations': 1, 'required': 1})
+        final = dict(text='reading', partial=[], checkpoint=None, score=None, pending=None)
+        process = Mock(stdout=StringIO(''.join(
+            operator_panel.TRANSCRIPT_PREFIX + json.dumps(event) + '\n' for event in (pending, final)
+        )))
+
+        def finish():
+            self.assertEqual(sessions.state['cue_status']['last'], 'Checking ending')
+            sessions.state['phase'] = 'ending'
+            return 0
+
+        process.wait.side_effect = finish
+        sessions.monitor(process, 'sample')
+        self.assertEqual(sessions.state['phase'], 'ended')
+        self.assertEqual(sessions.state['cue_status'], {
+            'earlier': 'Checkpoint withheld', 'other': 'Skipped', 'last': 'Checkpoint withheld',
+        })
+        self.assertEqual(sessions.state['match_evidence']['earlier']['reason'], 'Incomplete phrase')
+        self.assertEqual(sessions.state['match_evidence']['last']['confirmations'], 1)
+        self.assertIn('session ended', sessions.state['match_evidence']['last']['reason'])
+        self.assertEqual(sessions.state['fired'], [])
+
     def test_meter_stream_expires_stale_peaks_and_stops_at_session_end(self):
         sessions = operator_panel.Sessions({}, {})
         self.assertEqual(list(sessions.microphone_levels()), [])

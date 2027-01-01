@@ -309,6 +309,7 @@ __marimo__/
 /*.aup4
 
 # Downloaded models and platform-specific caches
+/vendor/keenasr/
 /archives/*
 !/archives/README.md
 /models/

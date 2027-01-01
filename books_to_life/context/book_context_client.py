@@ -9,6 +9,9 @@ from books_to_life.context.book_context import CONTEXT_PROTOCOL_VERSION, MAX_CON
 from books_to_life.runtime.audio_runtime import prepare_stream_audio, wait_for_server
 
 
+_UNSET = object()
+
+
 class BookContextConnection(Client):
     def __init__(self, *args, **kwargs):
         self.book_context_supported = False
@@ -33,16 +36,20 @@ class BookContextConnection(Client):
                 return
         super().on_message(ws, message)
 
-    def queue_book_context(self, hints):
-        if any(value is not None and len(value) > MAX_CONTEXT_CHARS
-               for value in (hints.initial_prompt, hints.hotwords)):
+    def queue_book_context(self, hints, *, short_hotwords=_UNSET):
+        # Omission preserves the older protocol. Explicit null clears the
+        # second graph in the same revision as the primary vocabulary.
+        fields = {"initial_prompt": hints.initial_prompt, "hotwords": hints.hotwords}
+        if short_hotwords is not _UNSET:
+            fields["short_hotwords"] = short_hotwords
+        if any(value is not None and (not isinstance(value, str) or len(value) > MAX_CONTEXT_CHARS)
+               for value in fields.values()):
             print("[BOOK_CONTEXT] Explicit hints exceed the live-update limit; retaining startup hints.")
             return
         with self._context_lock:
             self._context_revision += 1
             self._pending_context = {
-                "type": "book_context", "revision": self._context_revision,
-                "initial_prompt": hints.initial_prompt, "hotwords": hints.hotwords,
+                "type": "book_context", "revision": self._context_revision, **fields,
             }
         if not self.book_context_supported:
             if self.recording and not self._warned_legacy_server:

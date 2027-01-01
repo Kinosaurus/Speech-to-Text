@@ -25,10 +25,22 @@ h3 { font-size: 16px; margin-bottom: 10px; }
 .eyebrow { color: var(--muted); font-size: .7rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 5px; }
 .top .eyebrow { color: #b2c8b9; }
 .session-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.keen-status {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px;
+  max-width: 1260px; margin: auto; padding: 10px clamp(18px, 4vw, 56px);
+  color: #d1ddd4; font-size: .84rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.keen-status strong { color: #bee8bc; }
+.keen-status.warning span { color: #ffe0a6; }
+.keen-restart {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 8px 12px;
+  background: transparent; color: #bee8bc; border-color: #8fb697;
+}
+.keen-restart:not(:disabled):hover { background: #30463d; }
 .phase { color: #d1ddd4; display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; margin-right: 8px; }
 .phase span { width: 8px; height: 8px; border-radius: 50%; background: #a9b6a9; }
 .phase.listening span { background: #9ee4b1; box-shadow: 0 0 0 4px #9ee4b125; }
-.phase.starting span, .phase.jumping span, .phase.resetting span, .phase.ending span { background: #e9c975; }
+.phase.preparing span, .phase.starting span, .phase.jumping span, .phase.resetting span, .phase.ending span { background: #e9c975; }
 .phase.offline span, .phase.error span { background: #ffaaa2; }
 button { padding: 11px 15px; border: 1px solid transparent; border-radius: 8px; font-weight: 700; }
 .start { color: #172920; background: #bee8bc; }
@@ -40,7 +52,9 @@ button:disabled { opacity: .45; }
 main { padding-block: 32px 48px; }
 .workspace { display: grid; grid-template-columns: minmax(280px, 350px) minmax(0, 1fr); gap: 22px; align-items: start; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: clamp(16px, 2.4vw, 28px); box-shadow: 0 3px 12px #18282408; }
-.settings h2 { margin-bottom: 22px; }
+.setup-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.settings h2 { margin: 0; }
+.scan-status { margin: 8px 0 18px; color: var(--muted); font-size: .82rem; line-height: 1.45; }
 fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
 fieldset:disabled select, .strength:disabled .segments { opacity: .65; }
 .field { display: grid; gap: 8px; margin-bottom: 17px; }
@@ -87,21 +101,10 @@ small { display: block; font-size: .78rem; color: var(--muted); line-height: 1.4
 .segments input:checked + span { color: #17462e; background: #fff; font-weight: 700; box-shadow: 0 1px 4px #20312a26; }
 .segments input:focus-visible + span { outline: 3px solid #3ba178; }
 .preflight { border-top: 1px solid var(--line); padding-top: 16px; }
-.preflight-heading, .preflight-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.preflight-heading { justify-content: space-between; }
-.preflight-heading h3 { margin: 0; }
+.preflight-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .preflight button { padding: 7px 10px; background: #f7f8f2; border-color: var(--line); color: inherit; font-size: .78rem; }
 .preflight button:not(:disabled):hover { background: #edf4ec; }
-.preflight-checks { display: grid; gap: 8px; margin-block: 12px; font-size: .78rem; }
-.preflight-checks div { display: grid; grid-template-columns: minmax(84px, .8fr) minmax(0, 1.2fr); gap: 8px; }
-.preflight-checks dd { margin: 0; }
-.preflight-checks strong { color: var(--muted); }
-.preflight-checks .ready { color: var(--green); }
-.preflight-checks .error { color: #742d23; }
 .preflight-message { margin-top: 8px; font-size: .78rem; line-height: 1.45; }
-.recognition-controls { margin-block: 10px 14px; overflow-wrap: anywhere; }
-.recognition-controls small { display: block; margin-top: 6px; }
-.preflight-checks .starting, .preflight-checks .restarting, .preflight-checks .checking { color: #705002; }
 .mapmap-transition { margin: 12px 0 0; }
 .scene-preview { margin-bottom: 10px; }
 .scene-library { margin-bottom: 10px; font-size: .78rem; }

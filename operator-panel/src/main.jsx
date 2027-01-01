@@ -1,13 +1,20 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { RotateCw } from 'lucide-react';
 import { BookIntakeDemo } from './book-intake-demo.jsx';
+import { BookLabels } from './book-labels.jsx';
+import { listenForBookScans } from './book-scanner.mjs';
 import { WallEditor } from './wall-editor.jsx';
 import './styles.css';
+import { SetupCheck } from './setup-check.jsx';
+import { checkBrowser } from './setup-checks.mjs';
 
-const defaults = { passage: 'sample', model: 'nemotron', microphone: 'default', hints: true, strength: 'medium', save: false };
+const defaults = { passage: 'sample', model: 'nemotron', nemotron_mode: 'keen', microphone: 'default', hints: true, strength: 'medium', save: false };
+const activePhases = ['preparing', 'starting', 'listening', 'jumping', 'resetting', 'ending'];
 const phases = {
-  idle: 'Ready to start',
+  idle: 'Idle',
+  preparing: 'Preparing book',
   starting: 'Connecting',
   listening: 'Listening',
   jumping: 'Changing page',
@@ -15,15 +22,6 @@ const phases = {
   ending: 'Ending session',
   ended: 'Session ended',
   error: 'Session interrupted',
-};
-const checkLabels = {
-  ready: 'Ready',
-  error: 'Check failed',
-  unknown: 'Unverified',
-  unconfigured: 'Not configured',
-  checking: 'Checking…',
-  starting: 'Starting…',
-  restarting: 'Restarting…',
 };
 const wordLabels = {
   exact: 'Exact match',
@@ -69,6 +67,105 @@ function Toggle({ label, description, checked, onChange, disabled }) {
       </span>
       <input type="checkbox" role="switch" checked={checked} onChange={onChange} disabled={disabled} />
     </label>
+  );
+}
+
+const nemotronModes = {
+  keen: {
+    label: 'KeenASR Full E',
+    description: 'KeenASR restarts every 14 minutes. Nemotron + Pasketti follow the reading until KeenASR is ready again.',
+    noHints: 'KeenASR uses the full book and restarts every 14 minutes. Nemotron + Pasketti cover each restart without phrase boosts.',
+  },
+  dual: {
+    label: 'Nemotron · Dual + ending + A+B',
+    description: 'Checks endings with full and short hints. Can recover one-word cues and partial pronunciations.',
+    noHints: 'Reading hints are off. Both decoders run without phrase boosts, which limits recovery.',
+  },
+  original: {
+    label: 'Nemotron · Original 1.3',
+    description: 'Uses one decoder with full phrases at boost 1.3.',
+    noHints: 'Reading hints are off. The single decoder runs without the 1.3 phrase boost.',
+  },
+};
+
+function RecognitionMode({ models, selection, onChange }) {
+  // One operator choice can configure both the server and its reading mode.
+  const model = models.find(({ id }) => id === selection.model);
+  const mode = selection.nemotron_mode ?? defaults.nemotron_mode;
+  const selected = model?.id === 'nemotron' ? nemotronModes[mode] : null;
+  const value = selected ? `nemotron:${mode}` : selection.model;
+  return (
+    <label className="field">
+      <span>Recognition mode</span>
+      <select value={value} aria-describedby="recognition-help" onChange={(event) => {
+        const [model, nemotron_mode] = event.target.value.split(':');
+        onChange({ model, nemotron_mode });
+      }}>
+        {models.some(({ id }) => id === 'nemotron') && Object.entries(nemotronModes).map(([id, { label }]) => (
+          <option key={id} value={`nemotron:${id}`}>{label}</option>
+        ))}
+        {models.filter(({ id }) => id !== 'nemotron').map(({ id, label }) => (
+          <option key={id} value={id}>{label}</option>
+        ))}
+      </select>
+      <small id="recognition-help">
+        {selected ? (selection.hints ? selected.description : selected.noHints)
+          : model && `Local recognition server · port ${model.port}`}
+      </small>
+    </label>
+  );
+}
+
+function KeenSession({ keen, restartDisabled, onRestart }) {
+  const frame = useRef(null);
+  const [needsAudio, setNeedsAudio] = useState(false);
+  const fallback = keen.engine === 'fallback';
+  const restarting = keen.engine === 'restarting';
+  const usingStandby = fallback || restarting;
+  const running = keen.engine === 'keen';
+  const canRestart = running || (fallback && keen.can_restart === true);
+  const seconds = Math.max(0, Math.ceil(keen.remaining_s ?? 0));
+  const remaining = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const hasPasketti = keen.pasketti === 'ready';
+  const backup = hasPasketti ? 'Nemotron + Pasketti' : 'Nemotron';
+  const warning = (usingStandby && !hasPasketti) || keen.pasketti?.startsWith('unavailable');
+
+  useEffect(() => {
+    function audioStatus(event) {
+      if (event.origin === location.origin && event.source === frame.current?.contentWindow &&
+          event.data?.type === 'keen-audio' && event.data.id === keen.id) setNeedsAudio(event.data.blocked);
+    }
+    window.addEventListener('message', audioStatus);
+    return () => window.removeEventListener('message', audioStatus);
+  }, [keen.id]);
+
+  return (
+    <div className={`keen-status${warning ? ' warning' : ''}`}>
+      {keen.id && !fallback && (
+        <iframe ref={frame} src={`/keen/index.html?id=${encodeURIComponent(keen.id)}`}
+          hidden title="KeenASR recognizer" allow="autoplay; microphone 'none'" />
+      )}
+      <strong role="status">
+        {usingStandby ? backup
+          : running ? 'KeenASR Full E' : 'Starting KeenASR…'}
+        {restarting && ' · Restarting KeenASR…'}
+      </strong>
+      {running && <span>Next KeenASR restart in {remaining}</span>}
+      {canRestart && keen.id && <>
+        <button type="button" className="keen-restart" disabled={restartDisabled}
+          aria-describedby="keen-restart-help" onClick={onRestart}>
+          <RotateCw size={15} aria-hidden="true" />Restart KeenASR
+        </button>
+        <span id="keen-restart-help">{backup} {hasPasketti ? 'keep' : 'keeps'} your place during restart. Effects won’t replay.</span>
+      </>}
+      {keen.pasketti && (!usingStandby || !hasPasketti) && <span>Pasketti {keen.pasketti}</span>}
+      {keen.reason && <span>{keen.reason}</span>}
+      {needsAudio && !fallback && (
+        <button type="button" className="start" onClick={() => frame.current?.contentWindow?.enableKeenAudio?.()}>
+          Enable KeenASR audio
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -166,56 +263,13 @@ function OutputLayout({ disabled, onLayout, wallProject }) {
   );
 }
 
-function Preflight({ checks, projection, silverSeedTest, transition, cues, layout, wallProject, disabled, checking, message,
-  sceneDirectory, sceneUpdate, sceneAction, onSceneAction, onCheck, onTest, onReset, onTransition, onPreview, onLayout,
-  recognition, recognitionLabel, serverDisabled, reading, onServer, mapmap, onOpenMapMap }) {
+function ProjectionControls({ projection, silverSeedTest, transition, cues, layout, wallProject, disabled, message,
+  sceneDirectory, sceneUpdate, sceneAction, onSceneAction, onTest, onReset, onTransition, onPreview, onLayout }) {
   const showSilverSeedTest = silverSeedTest && cues.length <= 1;
-  const mapmapState = mapmap?.state ?? checks?.mapmap.state ?? (projection ? '' : 'unconfigured');
+  if (!projection && !message) return null;
   return (
-    <section className="preflight" aria-labelledby="preflight-title">
-      <div className="preflight-heading">
-        <h3 id="preflight-title">Preflight</h3>
-        <button type="button" disabled={disabled} onClick={onCheck}>{checking ? 'Checking…' : 'Check setup'}</button>
-      </div>
-      <dl className="preflight-checks" aria-live="polite">
-        <div>
-          <dt>{recognitionLabel}</dt>
-          <dd>
-            <strong className={recognition?.state ?? checks?.nemo.state}>
-              {checkLabels[recognition?.state ?? checks?.nemo.state] ?? 'Unchecked'}
-            </strong>
-            <small>{recognition?.detail ?? checks?.nemo.detail}</small>
-          </dd>
-        </div>
-        <div>
-          <dt>MapMap OSC</dt>
-          <dd>
-            <strong className={mapmapState}>
-              {mapmapState === 'ready' ? 'Running · OSC connected' : mapmapState === 'starting' ? 'Opening…' : checkLabels[mapmapState] ?? 'Unchecked'}
-            </strong>
-            <small>{mapmap?.detail ?? checks?.mapmap.detail}</small>
-          </dd>
-        </div>
-      </dl>
-      {mapmap?.managed && (
-        <div className="preflight-controls">
-          <button type="button" disabled={disabled || mapmap.busy || mapmap.state === 'ready'} onClick={onOpenMapMap}>
-            {mapmap.state === 'starting' ? 'Opening MapMap…' : 'Open MapMap'}
-          </button>
-        </div>
-      )}
-      {recognition?.managed && (
-        <div className="recognition-controls" aria-live="polite">
-          <div className="preflight-controls">
-            <button type="button" disabled={serverDisabled || reading || recognition.state === 'ready'}
-              onClick={() => onServer('start')}>Start recognition server</button>
-            <button type="button" disabled={serverDisabled}
-              onClick={() => onServer('restart')}>Restart recognition server</button>
-          </div>
-          {reading && <small>Restart ends the current reading session.</small>}
-          {recognition.state === 'error' && <small>Server log · {recognition.log}</small>}
-        </div>
-      )}
+    <section className="preflight" aria-labelledby="projection-title">
+      <h3 id="projection-title">Projection controls</h3>
       {sceneDirectory && (
         <fieldset className="scene-library" disabled={disabled}>
           <legend>Scene library</legend>
@@ -332,8 +386,16 @@ function MatchWords({ title, words }) {
   );
 }
 
+const confirmationLabels = {
+  opening: 'Both decoders heard the short opening line. A pause followed recent speech.',
+  both: 'Both decoders agreed on the ending.',
+  short: 'The short-hint decoder matched the checkpoint.',
+  single: 'Both decoders confirmed a one-word checkpoint from the words that followed.',
+  phonetic: 'A partial pronunciation supported the final word.',
+};
+
 function CheckpointEvidence({ evidence, autoOpen }) {
-  const { words, cue_words: cueWords, confirmations, required, reason } = evidence;
+  const { words = [], cue_words: cueWords = [], confirmations, required, reason, confirmation_source: source } = evidence;
   const primary = cueWords.length ? cueWords : words;
   const counts = new Map();
   for (const { kind } of primary) counts.set(kind, (counts.get(kind) ?? 0) + 1);
@@ -355,7 +417,8 @@ function CheckpointEvidence({ evidence, autoOpen }) {
           </span>
         )}
       </summary>
-      <p>{confirmations} of {required} required alignment confirmations</p>
+      {source && <p>{confirmationLabels[source] ?? source}</p>}
+      {confirmations != null && required > 0 && <p>{confirmations} of {required} required alignment confirmations</p>}
       {reason && <p className="evidence-reason">{reason}</p>}
       {primary.length > 0 && <MatchWords title={cueWords.length ? 'Checkpoint evidence' : 'Latest reading alignment'} words={primary} />}
       {Boolean(alignmentDiffers) && (
@@ -494,9 +557,11 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
               </div>
               <div className="checkpoint-status">
                 <span>{didFire ? 'Fired' : cueStatus[id] ?? (isCurrent ? 'Reading now' : 'Waiting')}</span>
-                <span className="checkpoint-score" title="Alignment score. Firing also requires evidence for the checkpoint phrase.">
-                  Match {scores[id] == null ? '—' : `${scores[id]}%`}
-                </span>
+                {scores[id] != null && (
+                  <span className="checkpoint-score" title="Alignment score. Firing also requires evidence for the checkpoint phrase.">
+                    Match {scores[id]}%
+                  </span>
+                )}
               </div>
               {previewOpen && (
                 <video className="checkpoint-preview-video" ref={attachPreviewPlayer} src={previewUrl}
@@ -511,8 +576,17 @@ function PassagePreview({ passage, fired, transcript, partial, scores, cueStatus
   );
 }
 
+function panelView() {
+  return { '#intake': 'intake' }[window.location.hash] || 'reading';
+}
+
 function App() {
-  const [view, setView] = useState('reading');
+  const [view, setView] = useState(panelView);
+  useEffect(() => {
+    const onNavigation = () => setView(panelView());
+    window.addEventListener('hashchange', onNavigation);
+    return () => window.removeEventListener('hashchange', onNavigation);
+  }, []);
   const [catalog, setCatalog] = useState(null);
   const [session, setSession] = useState({ phase: 'idle', fired: [] });
   const [settings, setSettings] = useState(defaults);
@@ -526,7 +600,9 @@ function App() {
   const [connected, setConnected] = useState(false);
   const sessionRevision = useRef(0);
   const canReset = ['starting', 'listening'].includes(session.phase);
-  const active = canReset || ['jumping', 'resetting', 'ending'].includes(session.phase);
+  const active = activePhases.includes(session.phase);
+  const keen = active && session.phase !== 'ending' && session.keen;
+  const phase = session.phase === 'listening' && keen?.engine === 'starting' ? 'starting' : session.phase;
   const busy = Boolean(pending) || session.mapmap?.state === 'starting';
   const selection = active ? session.settings || settings : settings;
   const microphone = selection.microphone ?? defaults.microphone;
@@ -547,12 +623,13 @@ function App() {
   const fired = samePassage ? session.fired : [];
   const pages = [...new Set((passage?.pages ?? []).map(({ page }) => page).filter(Number.isInteger))];
   const currentPage = session.reading_page ?? passage?.checkpoints.find(({ id }) => String(id) === session.reading_checkpoint)?.page;
-  const connecting = session.phase === 'jumping' || session.phase === 'starting';
+  const connecting = ['preparing', 'jumping', 'starting'].includes(session.phase);
   const readingPage = active ? (connecting ? session.start_page ?? currentPage : currentPage) : settings.start_page;
 
   useEffect(() => {
     const controller = new AbortController();
     let loaded = false;
+    let restoreSession = true;
     let timer;
     async function poll() {
       try {
@@ -562,14 +639,23 @@ function App() {
           setSettings((current) => {
             const preferred = data.mapmap_story || current.passage;
             const passage = data.passages.find(({ id }) => id === preferred) ?? data.passages[0];
-            return { ...current, model: data.default_model ?? current.model, passage: passage?.id ?? '' };
+            return { ...current, model: data.default_model ?? current.model,
+              nemotron_mode: data.default_nemotron_mode ?? current.nemotron_mode, passage: passage?.id ?? '' };
           });
           loaded = true;
         }
         const revision = sessionRevision.current;
         const status = await request('/api/session', undefined, controller.signal);
-        // A slow poll must not undo a subsequent jump, reset, start or end.
-        if (revision === sessionRevision.current) setSession(status);
+        // A slow poll must not restore an old session or retired KeenASR frame.
+        if (revision === sessionRevision.current) {
+          if (activePhases.includes(status.phase)) setChecks(null);
+          setSession(status);
+          // A tab opened during a reading should keep that setup when the reading ends.
+          if (restoreSession && activePhases.includes(status.phase) && status.settings) {
+            setSettings((current) => ({ ...current, ...status.settings, start_page: status.start_page }));
+          }
+          restoreSession = false;
+        }
         setConnected(true);
         setConnectionError('');
       } catch (error) {
@@ -589,6 +675,7 @@ function App() {
   }, []);
 
   const checkingMicrophones = useRef(false);
+  const deviceRevision = useRef(0);
   const refreshMicrophones = useCallback(async () => {
     if (!connected || active || checkingMicrophones.current) return;
     checkingMicrophones.current = true;
@@ -603,11 +690,17 @@ function App() {
   }, [connected, active]);
 
   useEffect(() => {
-    navigator.mediaDevices?.addEventListener('devicechange', refreshMicrophones);
-    return () => navigator.mediaDevices?.removeEventListener('devicechange', refreshMicrophones);
+    function devicesChanged() {
+      deviceRevision.current += 1;
+      setChecks(null);
+      refreshMicrophones();
+    }
+    navigator.mediaDevices?.addEventListener('devicechange', devicesChanged);
+    return () => navigator.mediaDevices?.removeEventListener('devicechange', devicesChanged);
   }, [refreshMicrophones]);
 
   function change(key, value) {
+    setChecks(null);
     setSettings((current) => ({
       ...current, [key]: value, ...(key === 'passage' && { start_page: undefined }),
     }));
@@ -621,13 +714,17 @@ function App() {
   }
 
   async function act(path, body, onSuccess) {
+    const updatesSession = path.startsWith('/api/session/') || path === '/api/keen/restart';
+    if (updatesSession || path.startsWith('/api/recognition/') || path.startsWith('/api/mapmap/')) {
+      setChecks(null);
+    }
     setPending(path);
     setActionError('');
     setProjectionMessage('');
     setAssignmentMessage('');
     try {
       const result = await request(path, body);
-      if (path.startsWith('/api/session/')) sessionRevision.current += 1;
+      if (updatesSession) sessionRevision.current += 1;
       onSuccess(result);
     } catch (error) {
       setActionError(error.message);
@@ -636,9 +733,66 @@ function App() {
     }
   }
 
-  function checkSetup() {
+  // Keep one keyboard listener across renders. A scan that starts while busy
+  // stays blocked even if the session ends before the scanner sends Enter.
+  const scanner = useRef(null);
+  const scanning = useRef(false);
+  const scanReady = connected && !!session.scan_token && !active && !pending;
+  useLayoutEffect(() => {
+    scanner.current = {
+      blocked: !scanReady,
+      async scan(code) {
+        window.location.hash = 'reading';
+        if (missingMicrophone) {
+          setActionError('Reconnect the selected microphone or choose another one, then scan again.');
+          return;
+        }
+        scanning.current = true;
+        try {
+          await act('/api/session/scan', {
+            code, scan_token: session.scan_token, microphone,
+            hints: settings.hints, strength: settings.strength, save: settings.save,
+          }, (status) => {
+            setChecks(null);
+            setSettings((current) => ({ ...current, ...status.settings, start_page: undefined }));
+            setSession(status);
+          });
+        } finally {
+          scanning.current = false;
+        }
+      },
+    };
+  });
+  useEffect(() => listenForBookScans(window,
+    () => scanning.current || scanner.current.blocked,
+    (code) => scanner.current.scan(code)), []);
+
+  async function checkSetup() {
+    const devices = deviceRevision.current;
+    const started = performance.now();
     setChecks(null);
-    act('/api/preflight', { model: recognitionBackend }, setChecks);
+    setActionError('');
+    setPending('/api/preflight');
+    const isKeen = selection.model === 'nemotron' && selection.nemotron_mode === 'keen';
+    try {
+      const [report, browser] = await Promise.all([
+        request('/api/preflight', selection),
+        isKeen ? checkBrowser() : null,
+      ]);
+      if (!report.items) throw new Error('Restart the panel to use the detailed setup check.');
+      if (devices !== deviceRevision.current) throw new Error('Audio devices changed. Run Check setup again.');
+      setChecks({
+        ...report, items: browser ? [...report.items, browser] : report.items,
+        elapsed_ms: performance.now() - started,
+        title: passage?.title ?? 'No book selected',
+        projection: Boolean(catalog?.projection),
+        mode: selection.model === 'nemotron' ? nemotronModes[selection.nemotron_mode]?.label : model?.label,
+      });
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setPending('');
+    }
   }
 
   function manualCue(action, body = {}) {
@@ -677,27 +831,49 @@ function App() {
             <h1>Reading Pod</h1>
           </div>
           <div className="session-controls">
-            <span role="status" className={`phase ${connected ? session.phase : 'offline'}`}>
+            <span role="status" className={`phase ${connected ? phase : 'offline'}`}>
               <span aria-hidden="true" />
-              {connected ? phases[session.phase] : connectionError ? 'Disconnected' : 'Connecting to panel'}
+              {connected ? phases[phase] : connectionError ? 'Disconnected' : 'Connecting to panel'}
             </span>
             {(view === 'reading' || active) && <button type="button" className="end" disabled={!connected || !canReset || busy} onClick={() => act('/api/session/reset', {}, setSession)}>Reset experience</button>}
-            {(view === 'reading' || active) && <button type="button" className="end" disabled={!connected || !active || busy || session.phase === 'ending'} onClick={() => act('/api/session/end', {}, setSession)}>End experience</button>}
+            {(view === 'reading' || active) && <button type="button" className="end" disabled={!connected || !active || !!pending || session.phase === 'ending'} onClick={() => act('/api/session/end', {}, setSession)}>End experience</button>}
             {view === 'reading' && <button type="button" className="start" disabled={!connected || !model || !passage || busy || active || waitingForNemo || missingMicrophone} onClick={() => act('/api/session/start', settings, setSession)}>Start experience</button>}
           </div>
         </div>
         <nav className="panel-navigation" aria-label="Panel views">
-          <button type="button" aria-pressed={view === 'reading'} onClick={() => setView('reading')}>Reading session</button>
-          <button type="button" aria-pressed={view === 'intake'} onClick={() => setView('intake')}>Book intake <span>Demo</span></button>
+          <button type="button" aria-pressed={view === 'reading'} onClick={() => { window.location.hash = 'reading'; }}>Reading session</button>
+          <button type="button" aria-pressed={view === 'intake'} onClick={() => { window.location.hash = 'intake'; }}>Book intake <span>Demo</span></button>
         </nav>
+        {keen && <KeenSession key={keen.id} keen={keen}
+          restartDisabled={!connected || session.phase !== 'listening' || busy || serverBusy}
+          onRestart={() => act('/api/keen/restart', { id: keen.id }, setSession)} />}
       </header>
       {view === 'intake' ? <BookIntakeDemo /> : <main>
         {(connectionError || actionError || session.message) && (
           <p role="alert" className="error-message">{connectionError || actionError || session.message}</p>
         )}
+        <SetupCheck checks={active || !connected ? null : checks} checking={pending === '/api/preflight'} onCheck={checkSetup}
+          disabled={!connected || !!pending || active} disconnected={!connected} reading={active}
+          preparing={session.phase === 'preparing'}
+          mapmap={session.mapmap} onOpenMapMap={() => act('/api/mapmap/open', {}, (status) => {
+            setSession((current) => ({ ...current, mapmap: status }));
+          })}
+          recognition={model?.managed ? recognition : null} recognitionLabel={model?.label}
+          serverDisabled={!connected || busy || serverBusy || session.phase === 'jumping' || session.phase === 'preparing'}
+          onServer={(action) => act(`/api/recognition/${action}`, { model: recognitionBackend }, (status) => {
+            setSession((current) => ({ ...current, recognition: status }));
+          })} />
         <div className="workspace">
           <section className="card settings" aria-labelledby="settings-title">
-            <h2 id="settings-title">Session setup</h2>
+            <div className="setup-heading">
+              <h2 id="settings-title">Session setup</h2>
+              <BookLabels passages={catalog?.passages} selectedId={selection.passage}
+                disabled={!connected || busy || active} />
+            </div>
+            <p className="scan-status" role="status">
+              {active ? (session.phase === 'preparing' ? 'Preparing the book and its scenes…' : 'Book scans paused until the experience ends.')
+                : scanReady ? 'Scan a book QR to start with KeenASR Full E.' : 'Book scanning unavailable.'}
+            </p>
             <fieldset disabled={!catalog || busy || active}>
               <label className="field">
                 <span>Passage</span>
@@ -732,17 +908,15 @@ function App() {
             </fieldset>
             {active && pages.length > 0 && (
               <PageJump key={passage.id} pages={pages} currentPage={readingPage}
-                disabled={!connected || !samePassage || busy || session.phase !== 'listening'}
+                disabled={!connected || !samePassage || busy || phase !== 'listening'}
                 onJump={(page) => act('/api/session/jump', { page, passage: passage.id }, setSession)} />
             )}
             <fieldset disabled={!catalog || busy || active}>
-              <label className="field">
-                <span>Speech model</span>
-                <select value={selection.model} onChange={(event) => change('model', event.target.value)}>
-                  {catalog?.models.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-                </select>
-                {model && <small>Local recognition server · port {model.port}</small>}
-              </label>
+              <RecognitionMode models={catalog?.models ?? []} selection={selection} onChange={(mode) => {
+                setSettings((current) => ({ ...current, ...mode }));
+                setActionError('');
+                setChecks(null);
+              }} />
               <label className="field">
                 <span>Microphone</span>
                 <select value={microphone} onFocus={refreshMicrophones} onPointerDown={refreshMicrophones}
@@ -788,23 +962,15 @@ function App() {
                   checked={selection.save} onChange={(event) => change('save', event.target.checked)} />
               </div>
             </fieldset>
-            <Preflight checks={checks} projection={catalog?.projection}
-              mapmap={session.mapmap}
-              onOpenMapMap={() => act('/api/mapmap/open', {}, (status) => {
-                setSession((current) => ({ ...current, mapmap: status }));
-              })}
-              recognition={recognition} recognitionLabel={catalog?.models.find((item) => item.id === recognitionBackend)?.label} reading={active} serverDisabled={!connected || busy || serverBusy || session.phase === 'jumping'}
-              onServer={(action) => act(`/api/recognition/${action}`, { model: recognitionBackend }, (status) => {
-                setSession((current) => ({ ...current, recognition: status }));
-              })}
+            <ProjectionControls projection={catalog?.projection}
               silverSeedTest={!catalog?.mapmap_story && (catalog?.silver_seed_test ?? catalog?.projection)}
               transition={catalog?.mapmap_transition} onTransition={changeTransition} cues={previewScenes}
               sceneDirectory={catalog?.mapmap_scene_directory} sceneUpdate={sceneUpdate} onSceneAction={updateScenes}
               sceneAction={pending.startsWith('/api/mapmap/scenes/') ? pending.split('/').at(-1) : ''}
               layout={catalog?.mapmap_layout} wallProject={catalog?.mapmap_scene_directory && catalog.mapmap_project}
               onLayout={(settings) => manualCue('layout', settings)}
-              disabled={!connected || busy || active} checking={pending === '/api/preflight'}
-              message={projectionMessage} onCheck={checkSetup}
+              disabled={!connected || busy || active}
+              message={projectionMessage}
               onTest={() => manualCue('test')} onReset={() => manualCue('reset')}
               onPreview={(cue) => manualCue('preview', { cue })} />
           </section>

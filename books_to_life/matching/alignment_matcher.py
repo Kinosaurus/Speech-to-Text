@@ -50,6 +50,7 @@ class AlignmentUpdate(MatchUpdate):
     partial_words: tuple[tuple[int, str, float | None], ...] = ()
     word_evidence: tuple[WordEvidence, ...] = field(default=(), compare=False)
     cue_word_evidence: tuple[WordEvidence, ...] = field(default=(), compare=False)
+    confirmation_source: str | None = None
 
 
 def align_words(
