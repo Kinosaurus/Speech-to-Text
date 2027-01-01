@@ -6,12 +6,14 @@ The kit contains 219 WAVs, including all three SEA readings, the saved decoder o
 
 ## 1. Update and extract
 
-End the experience, stop the panel in its terminal and save and close MapMap. For a new installation use [Windows setup](READING_POD_SETUP.md) first. On an existing installation, run the following in PowerShell from the repository. This update needs no frontend rebuild.
+End the experience, stop the panel in its terminal and save and close MapMap. For a new installation use [Windows setup](READING_POD_SETUP.md) first. On an existing installation, run the following in PowerShell from the repository. Rebuild the frontend to get the Recognition mode selector.
 
 ```powershell
 git switch main
 git pull --ff-only origin main
 git rev-parse --short HEAD
+npm.cmd --prefix operator-panel ci
+npm.cmd --prefix operator-panel run build
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -q
 ```
 
@@ -28,19 +30,22 @@ Expand-Archive -LiteralPath $zip -DestinationPath $kit
 
 ## 2. Check the transfer and reproduce the results
 
-These commands need no microphone, projector or GPU. Keep the same PowerShell window open. The first command recalculates the decisions from saved streams. The second reads all WAVs, checks their PCM hashes, replays both trackers from the captured transcripts and checks hint updates. The last one tests the private Night Tiger manifest using simulated speech events.
+These commands need no microphone, projector or GPU. Keep the same PowerShell window open. The first command recalculates the decisions from saved streams. The second reads all WAVs, checks their PCM hashes, replays both individual trackers and the paired panel tracker, then checks trigger times, confirmation sources and both hint windows. The third compares the paired tracker with and without the 800 ms opening check on the original audio. The last one tests the private Night Tiger manifest using simulated speech events.
 
 ```powershell
 & $python -B -m benchmarks.replay_pod_dual --root $kit
 & $python -B -m benchmarks.capture_pod_dual --root $kit --verify-only
+& $python -B -m benchmarks.replay_short_opening --root $kit --books-only --out output/opening-800-books
 & $python -B -m benchmarks.replay_night_tiger --root $kit
 ```
 
-| Expected result | Original boost 1.3 | Dual | Dual with ending |
-| --- | ---: | ---: | ---: |
-| Hits out of 1,853 | 1,618 | 1,642 | 1,639 |
-| Flagged early | 30 | 3 | 1 |
-| SEA hits out of 27 | 26 | 25 | 24 |
+| Expected result | Original boost 1.3 | Dual | Dual with ending | Ending + A+B |
+| --- | ---: | ---: | ---: | ---: |
+| Hits out of 1,853 | 1,618 | 1,642 | 1,639 | 1,641 |
+| Flagged early | 30 | 3 | 1 | 1 |
+| SEA hits out of 27 | 26 | 25 | 24 | 26 |
+
+The last column is computed from the same saved decoder streams. The short opening replay is separate and should preserve all 1,641 trigger times in this kit. Its local output contains the per-checkpoint comparison and summary. The original ZIP's HTML report covers the first three modes. To save the extra per-sentence results, add `--checkpoints-out output\ab-checkpoints.csv` to the replay command. Choose a new private file each time.
 
 Check for 219 verified recordings and 28 checkpoints with 14 scenes on each clean Night Tiger run. Open `output\dual-219\results.html` inside the extracted kit for local playback. Keep the directory structure intact. Flags reflect the prior timing review. All 30 early baseline cases were in the 37 development recordings. See [the experiment notes](../benchmarks/POD_ASR_PILOT.md) for limitations.
 
@@ -71,4 +76,4 @@ if (Test-Path -LiteralPath $rel) {
 & $python scripts\reading-pod\export-night-tiger.py
 ```
 
-Start **Start Reading Pod Panel.cmd**, refresh with **Ctrl+F5** and follow the [hardware and book checklist](READING_POD_TODO.md#check-the-local-assignments). The panel still runs boost 1.0. Dual confirmation is an offline experiment. Check the 14 assignments, three walls, microphone meter and transcript. Try the automatic and manual page 19 → 17 → 19 cases, pauses, restarts, skipped words, adult and child turns, reset and end. Measure actual time from spoken ending to visible animation. Keep recording disabled unless you have permission.
+Start **Start Reading Pod Panel.cmd**, refresh with **Ctrl+F5** and follow the [hardware and book checklist](READING_POD_TODO.md#check-the-local-assignments). Restart the Nemotron recognition server once after updating. With **Reading hints** on, compare **Nemotron · Dual + ending + A+B** and **Nemotron · Original 1.3** under **Recognition mode**. End the experience before switching modes. Check the 14 assignments, three walls, microphone meter and transcript. Try the automatic and manual page 19 → 17 → 19 cases, pauses, restarts, skipped words, adult and child turns, reset and end. Measure actual time from spoken ending to visible animation. Keep recording disabled unless you have permission.

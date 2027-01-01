@@ -3,7 +3,8 @@
 Run python -m benchmarks.replay_pod_dual --root PATH from the checkout.
 PATH contains output/dual-219 and output/boost-4. This replay needs neither
 audio nor a GPU. It checks each live trigger against the reviewed CSV before
-using any of its early flags. Times refer to available audio, excluding compute.
+using any of its early flags. Recovery can reuse a review only at the exact
+same time on the same sentence. Times refer to available audio, excluding compute.
 """
 import argparse
 from collections import defaultdict
@@ -16,7 +17,8 @@ import re
 from benchmarks.pod_asr_hints import corroborated_hits
 
 
-MODES = ("stock", "agree", "ending")
+REVIEWED_MODES = ("stock", "agree", "ending")
+MODES = (*REVIEWED_MODES, "improved")
 COLLECTIONS = {
     ("mps", "print"): "MPS", ("ocsc", "print"): "OCSC",
     ("ocsc", "derived"): "Transcript-derived", ("ocsc", "provisional"): "Provisional",
@@ -69,9 +71,15 @@ def _hits(job, dual, baseline):
     short = _stream(dual, job, "short-v1", 1.0)
     if full["steps"] != short["steps"] or full["steps"] < 1:
         raise ValueError("Encoder step counts disagree")
+    return compare_hits(job["sentences"], full, short)
+
+
+def compare_hits(sentences, full, short):
+    """Run the same decision policies on archived and freshly decoded streams."""
     hits = {"stock": {n: (t, "full") for n, t, final in full["fired"] if not final}}
-    for mode in ("agree", "ending"):
-        events = corroborated_hits(full, short, job["sentences"], require_ending=mode == "ending")
+    for mode in ("agree", "ending", "improved"):
+        events = corroborated_hits(full, short, sentences, require_ending=mode != "agree",
+                                   recover=mode == "improved")
         hits[mode] = {index: (time, via) for index, time, via in events}
     return hits
 
@@ -80,7 +88,7 @@ def _check_line(row, line, job, hits):
     if row["reference"] != job["sentences"][line - 1]:
         raise ValueError(f"Reference changed on line {line}")
     times = {}
-    for mode in MODES:
+    for mode in REVIEWED_MODES:
         actual = hits[mode].get(line, (None, ""))
         value = row[mode + "_s"]
         reviewed = float(value) if value else None
@@ -95,7 +103,22 @@ def _check_line(row, line, job, hits):
         if not _seconds(end, job["seconds"]):
             raise ValueError(f"Invalid reviewed ending on line {line}")
         times["end"] = round(1000 * end)
-    return dict(row, **times)
+    result = dict(row, **times)
+    t, source = hits["improved"].get(line, (None, ""))
+    value = None if t is None else round(t * 1000)
+    flag = ""
+    if t is not None:
+        # Labels belong to a particular recording, line and audio instant.
+        # Never infer timing quality from a close or later hit.
+        flags = {row[m + "_flag"] for m in REVIEWED_MODES
+                 if row[m + "_s"] and float(row[m + "_s"]) == t}
+        flag = flags.pop() if len(flags) == 1 else "unreviewed"
+    result.update(improved=value, improved_s=t if t is not None else "",
+                  improved_via=source, improved_flag=flag,
+                  improved_end_ms=value - times["end"] if value is not None and "end" in times else "",
+                  improved_shift_ms=value - times["stock"]
+                  if value is not None and times["stock"] is not None else "")
+    return result
 
 
 def _distribution(samples):
@@ -122,6 +145,11 @@ def _summary(rows):
         stats = dict(live=len(live), miss=len(rows) - len(live), early=early,
                      review=sum(r[mode + "_flag"] == "review" for r in live),
                      common_end=_distribution([r[mode] - r["end"] for r in timed]))
+        if mode == "improved":
+            stats["unreviewed"] = sum(r["improved_flag"] == "unreviewed" for r in live)
+            stats["changed"] = sum(r["improved"] != r["ending"] for r in rows)
+            for source in ("single", "phonetic"):
+                stats[source] = sum(r["improved_via"] == source for r in live)
         if mode != "stock":
             shifts = [r[mode] - r["stock"] for r in live if r["stock"] is not None]
             stats["shift"] = _distribution(shifts)
@@ -129,7 +157,7 @@ def _summary(rows):
     return result
 
 
-def replay(root):
+def replay(root, *, rows_out=None):
     dual = Path(root) / "output" / "dual-219"
     baseline = dual.parent / "boost-4"
     jobs = _read(dual / "jobs.json")
@@ -176,16 +204,21 @@ def replay(root):
     if "Other" in groups:
         count = len({row["recording"] for row in groups["Other"]})
         groups[f"Other {count}"] = groups.pop("Other")
+    if rows_out is not None:
+        rows_out.extend(groups["All"])
     return {group: _summary(rows) for group, rows in groups.items()}
 
 
 def _print(summary):
     print("Verified live times and trigger sources against the saved review.")
     print("Each column shows live hits / previously flagged early triggers.")
-    print(f"{'Set':<20}{'Files':>6}{'Lines':>7}{'Stock 1.3':>13}{'Dual':>13}{'Dual+ending':>13}")
+    print(f"{'Set':<20}{'Files':>6}{'Lines':>7}{'Stock 1.3':>13}{'Dual':>13}{'Dual+ending':>13}{'Ending+A+B':>13}")
     for group, stats in summary.items():
         cells = [f"{stats[m]['live']} / {stats[m]['early']}" for m in MODES]
         print(f"{group:<20}{stats['recordings']:>6}{stats['n']:>7}" + "".join(x.rjust(13) for x in cells))
+    improved = summary["All"]["improved"]
+    print(f"A+B changed {improved['changed']} times or hits. Single-word {improved['single']}, "
+          f"phonetic {improved['phonetic']}, unreviewed {improved['unreviewed']}.")
     print("\nAudio time in ms, excluding processing and hardware latency")
     for m in MODES:
         for metric, label in (("common_end", "after estimated end"), ("shift", "change vs stock")):
@@ -198,11 +231,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="Folder containing output/")
     parser.add_argument("--json-out", type=Path, help="Write aggregate results as JSON")
+    parser.add_argument("--checkpoints-out", type=Path, help="Write a new private per-sentence CSV")
     args = parser.parse_args()
     try:
-        summary = replay(args.root)
+        if (args.json_out and args.checkpoints_out
+                and args.json_out.resolve() == args.checkpoints_out.resolve()):
+            raise ValueError("Choose separate output paths for the CSV and JSON")
+        rows = []
+        summary = replay(args.root, rows_out=rows)
         if (summary["All"]["recordings"], summary["All"]["n"]) != (219, 1853):
             raise ValueError("Expected 219 recordings and 1,853 reviewed checkpoints")
+        if args.checkpoints_out:
+            fields = [key for key in rows[0] if key not in (*MODES, "end")]
+            with args.checkpoints_out.open("x", newline="", encoding="utf-8-sig") as f:
+                writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(rows)
         if args.json_out:
             args.json_out.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     except (ValueError, OSError, TypeError, KeyError, IndexError, OverflowError, csv.Error) as exc:

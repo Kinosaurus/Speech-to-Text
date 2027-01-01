@@ -49,7 +49,35 @@ A separate timing experiment on an RTX 4060 Laptop GPU paired all three SEA file
 
 The 37 recordings used for development include every previously flagged early recording and seven original and SEA recordings. The separate 12-recording check was sampled from the remaining 182 with Python seed 5217. Keep those groups separate. In the local results, a flag means at least one complete word was still to come at trigger time by listening review. Missing endings, misread words and partial final syllables require judgement. A live hit can be late or mistaken.
 
+## Recovering short sentences and partial pronunciations
+
+The panel selects **Dual + ending + A+B** by default for Nemotron. Its two decoders share one encoder and use separate reading positions and hints. **Original 1.3** runs just the full decoder. For offline comparisons, pass `recover=True` to `corroborated_hits` or `DualConfirmation` to match the panel’s text-only A+B decisions. The short opening check below also uses audio. Omitting it preserves the historical ending-only comparison. The two extra rules require a live full-hint hit and fresh text from both decoders on the same audio packet. Neither rule can use later audio to backdate a hit, override a short-hint hit or replay a previous checkpoint.
+
+* **A, a one-word sentence.** Both transcripts must have the same ending consisting of that word followed by two to four identical words. The original ending test already handles some shorter continuations.
+* **B, a partial final pronunciation.** The full-hint transcript must end with the last four reference words. The short-hint transcript needs the same preceding three words, allowing an omitted article immediately before the final word. A dictionary pronunciation of its final token must match the start of the full word, including an initial consonant and a vowel. Only one or two final consonants may be missing. Single letters and unknown pronunciations cannot supply this evidence. If the full decoder anticipates the ending during a real false start, a plausible shorter word can still trigger too soon.
+
+The existing private kit works with this checkout. From PowerShell, run the following with a new local CSV path. Keep the CSV private.
+
+```powershell
+$kit = Join-Path $HOME 'Pod219'
+.\.venv\Scripts\python.exe -B -m benchmarks.replay_pod_dual --root $kit --json-out output\dual-comparison.json --checkpoints-out output\dual-checkpoints.csv
+```
+
+The `improved` column represents dual with the ending check and A+B. Its evidence column distinguishes `single` and `phonetic` recoveries from `short` and `both` hits. A timing flag is reusable only at a previously reviewed instant on the same recording and sentence. New or disputed times are marked `unreviewed`. Fresh capture also reports this mode and compares it to the replay. An identical audio time does not imply identical processing time.
+
+On the 219-recording replay, A+B kept all 1,639 ending-check hits at the same audio times and recovered two more, both in the SEA development set. The new total was 1,641 hits including one flagged early, with 26 of 27 SEA hits. The additional triggers were about 1.71 s and 0.72 s after the estimated sentence endings. The other 182 recordings showed no change. Validate these rules on new readers and measure microphone-to-animation latency before public deployment.
+
 Run the CPU tests with `python -B -m unittest discover -s tests -p test_pod_training.py`.
+
+## Live short opening check
+
+For the current Dual panel mode, run `python -B -m benchmarks.replay_short_opening --root . --out output/opening-800` on a checkout containing the local PCM and decoder captures. Add `--books-only` for the private 219 kit alone. The comparison replays identical cumulative transcript changes for both versions, recomputes audio activity from the original 16 kHz samples and includes the two 160 ms opportunities to check for quiet after a word change. Saved closing transcripts never generate an effect. A changed hint window would require fresh decoding.
+
+An eligible four- or five-word opening must start at the first word of the session, including a manually selected page. It must be unique in the book and fit in the transcript buffer. The new evidence source is `opening`. Both transcripts must agree through the penultimate word and then agree on the whole cue on newer audio. A partial last word can preserve the prefix. A contradictory revision clears it. Authored stability above two and stricter word minima remain in force. The extra check needs at least three consecutive active 20 ms frames within 800 ms of agreement and eight consecutive quiet frames at release. The threshold is 26 dB below the 95th percentile of observed frame levels with a floor of −50 dBFS. This energy estimate can mistake room noise for speech.
+
+Use the shared-checkpoint shift for matched latency comparisons. Time from the first exact pair to a recovered hit is a separate measure. The additional 145 clips lack independently reviewed sentence-end times. The 82 paused cases reuse short prompts with 1.28 seconds of silence. The 124 unfinished cases reuse cuts from 31 prompts at two cut points and two pause lengths. They are development checks. Keep these separate from the 364 distinct originals.
+
+The 219 readings retained all 1,641 hits at the same audio times, including 26 of 27 SEA sentences. The extra 145 clips improved from 31 to 41 hits. All ten gains came from the 82 short prompts. Seven fired on the first exact agreement and three waited 160 ms. With extra silence the short prompts improved from 5 to 20. Neither version fired on the 124 unfinished controls.
 
 ## Data credits
 

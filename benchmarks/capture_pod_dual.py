@@ -152,22 +152,56 @@ def verify_stream(job, short, expected):
             raise ValueError(f"Saved tracker {field} changed for {job['id']} (short={short})")
 
 
-def compare(job, streams, reviewed):
+def verify_panel(job, full, short):
+    """Exercise live pairing, delayed effects and independent hint feedback on saved ASR."""
     from benchmarks.pod_asr_hints import corroborated_hits
+    from books_to_life.matching.dual_reading import DualReading
 
-    full, short = streams
-    hits = {"stock": {i: t for i, t, final in full["fired"] if not final}}
-    for name in ("agree", "ending"):
-        found = corroborated_hits(full, short, job["sentences"], require_ending=name == "ending")
-        hits[name] = {i: t for i, t, _ in found}
+    matcher, context = setup(job)
+    # Historical comparison has no activity packets. Use replay_short_opening for the PCM check.
+    reading = DualReading(matcher, context, short_opening=False)
+    hints = ([[0, context.hints.hotwords]], [[0, reading.short_hotwords]])
+    packets = {}
+    for side, stream in enumerate((full, short)):
+        for t, text, final in stream["events"]:
+            if not final:
+                packets.setdefault(t, {})[side] = text
+
+    hits = []
+    previous = ["", ""]
+    for t, packet in sorted(packets.items()):
+        changed = [i in packet for i in range(2)]
+        for i, text in packet.items():
+            previous[i] = text
+        parts = [[dict(start=0, end=t, text=text, completed=False)] for text in previous]
+        update = reading.process(*parts, changed)
+        if update.triggered:
+            hits.append((int(update.checkpoint_id), t, update.confirmation_source))
+        if reading.refresh():
+            for history, words in zip(hints, (context.hints.hotwords, reading.short_hotwords)):
+                if history[-1][1] != words:
+                    history.append([t, words])
+
+    expected = list(corroborated_hits(full, short, job["sentences"], recover=True))
+    if hits != expected:
+        raise ValueError(f"Live dual triggers changed for {job['id']}")
+    if hints != (full["hints"], short["hints"]):
+        raise ValueError(f"Live dual hint windows changed for {job['id']}")
+
+
+def compare(job, streams, reviewed):
+    from benchmarks.replay_pod_dual import compare_hits
+
+    hits = compare_hits(job["sentences"], *streams)
     for i in range(1, len(job["sentences"]) + 1):
         prior = reviewed[job["id"], i]
         row = dict(recording=job["id"], line=i, collection=prior["collection"])
         for mode, times in hits.items():
-            value = times.get(i)
+            value, via = times.get(i, (None, ""))
             saved = prior[mode + "_s"]
             old = float(saved) if saved else None
             row[mode + "_s"] = value
+            row[mode + "_via"] = via
             row[mode + "_changed"] = old != value
             # A new time always needs a new judgement, even on the same line.
             row[mode + "_flag"] = (prior[mode + "_flag"] if old == value
@@ -179,7 +213,8 @@ def run(args):
     from benchmarks.replay_pod_dual import MODES, replay
 
     dual = args.root / "output/dual-219"
-    summary = replay(args.root)["All"]
+    original = []
+    summary = replay(args.root, rows_out=original)["All"]
     if (summary["recordings"], summary["n"]) != (219, 1853):
         raise ValueError("Expected the complete 219-recording kit")
     jobs = json.loads((dual / "jobs.json").read_text(encoding="utf-8-sig"))
@@ -187,17 +222,20 @@ def run(args):
         jobs = [j for j in jobs if j["id"] in args.ids]
         if len(jobs) != len(set(args.ids)):
             raise ValueError("Unknown recording ID")
-    with (dual / "checkpoints.csv").open(encoding="utf-8-sig", newline="") as f:
-        reviewed = {(r["recording"], int(r["line"])): r for r in csv.DictReader(f)}
+    reviewed = {(r["recording"], int(r["line"])): r for r in original}
     if args.verify_only:
         for number, job in enumerate(jobs, 1):
             pcm_bytes(args.root, job)
+            streams = []
             for short, folder, boost in [(False, dual.parent / "boost-4", "1.3"), (True, dual, "1.0")]:
                 file = folder / "streams" / (job["id"] + ".json")
-                verify_stream(job, short, json.loads(file.read_text(encoding="utf-8-sig"))[boost])
+                stream = json.loads(file.read_text(encoding="utf-8-sig"))[boost]
+                verify_stream(job, short, stream)
+                streams.append(stream)
+            verify_panel(job, *streams)
             if number % 20 == 0:
                 print(f"Checked {number}/{len(jobs)}", flush=True)
-        print(f"Verified PCM, tracker decisions and hint updates for {len(jobs)} recordings.")
+        print(f"Verified PCM, individual trackers, paired panel decisions and hint updates for {len(jobs)} recordings.")
         return
     if not (ROOT / MODEL).is_file():
         raise FileNotFoundError(f"Install the stock model at {MODEL} with Setup-Reading-Pod.ps1")

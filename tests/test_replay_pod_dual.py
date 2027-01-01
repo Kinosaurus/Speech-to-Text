@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.replay_pod_dual import replay
+from benchmarks.replay_pod_dual import _check_line, replay
 
 
 class ReplayTests(unittest.TestCase):
@@ -64,6 +64,20 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(result["stock"]["common_end"]["median"], -80)
         self.assertEqual(result["agree"]["shift"]["median"], 80)
         self.assertEqual(result["ending"]["shift"]["median"], 160)
+        self.assertEqual(result["improved"]["live"], 1)
+        self.assertEqual(result["improved"]["unreviewed"], 0)
+
+    def test_recovery_needs_a_matching_reviewed_time_for_the_same_line(self):
+        job = dict(sentences=[self.rows[0]["reference"]], seconds=1.6)
+        hits = dict(stock={1: (.32, "full")}, agree={1: (.48, "both")},
+                    ending={1: (.48, "both")}, improved={1: (.32, "single")})
+        result = _check_line(self.rows[0], 1, job, hits)
+        self.assertEqual(result["improved_flag"], "early")
+        self.assertEqual(result["improved_shift_ms"], 0)
+        self.assertEqual(result["improved_end_ms"], -80)
+        hits["improved"] = {1: (.64, "single")}
+        result = _check_line(self.rows[0], 1, job, hits)
+        self.assertEqual(result["improved_flag"], "unreviewed")
 
     def test_rejects_mismatched_captures(self):
         for changes in ({"sha": "b" * 64}, {"packet_ms": 160}, {"run": "midpair"},
